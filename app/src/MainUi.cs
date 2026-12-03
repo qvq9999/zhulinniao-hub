@@ -1693,7 +1693,10 @@ namespace ZhubHub
         {
             if (err != null)
             {
-                MessageBox.Show("检查更新失败，请检查网络连接后重试。\n\n" + err,
+                string hint = "检查更新失败，直连与镜像都没能取到版本信息。\n\n";
+                if (err.IndexOf("403", StringComparison.Ordinal) >= 0)
+                    hint = "GitHub 接口返回 403（匿名访问每小时 60 次，已用尽），镜像也没能接上。换个网络或过一小时再试。\n\n";
+                MessageBox.Show(hint + err,
                     "检查更新", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -1837,7 +1840,7 @@ namespace ZhubHub
             {
                 if (_updateDownloading) return;
                 _updateDownloading = true;
-                if (string.IsNullOrEmpty(r.ExeUrl) && string.IsNullOrEmpty(r.ExeApiUrl))
+                if (string.IsNullOrEmpty(r.ExeUrl) && string.IsNullOrEmpty(r.ExeAssetId))
                 {
                     status.Text = "该版本没有附带安装包，正在打开下载页…";
                     status.Visibility = Visibility.Visible;
@@ -1847,37 +1850,18 @@ namespace ZhubHub
                 bNow.Opacity = 0.6;
                 status.Visibility = Visibility.Visible;
                 status.Text = "正在下载安装包 0%";
-                string apiUrl = r.ExeApiUrl;
-                string pageUrl = r.ExeUrl;
                 var t = new Thread(new ThreadStart(delegate
                 {
                     try
                     {
-                        string file;
-                        try
+                        // 镜像优先、直连兜底，内部逐条尝试
+                        string file = AppUpdate.Download(r, delegate(int p)
                         {
-                            // 先走 api.github.com 资产地址（不经过被墙的 github.com）
-                            file = AppUpdate.Download(
-                                string.IsNullOrEmpty(apiUrl) ? pageUrl : apiUrl,
-                                delegate(int p)
-                                {
-                                    dlg.Dispatcher.BeginInvoke(new Action(delegate
-                                    {
-                                        status.Text = p < 100 ? ("正在下载安装包 " + p + "%") : "下载完成，正在启动安装程序…";
-                                    }));
-                                });
-                        }
-                        catch
-                        {
-                            if (string.IsNullOrEmpty(pageUrl)) throw;
-                            file = AppUpdate.Download(pageUrl, delegate(int p)
+                            dlg.Dispatcher.BeginInvoke(new Action(delegate
                             {
-                                dlg.Dispatcher.BeginInvoke(new Action(delegate
-                                {
-                                    status.Text = p < 100 ? ("正在下载安装包 " + p + "%") : "下载完成，正在启动安装程序…";
-                                }));
-                            });
-                        }
+                                status.Text = p < 100 ? ("正在下载安装包 " + p + "%") : "下载完成，正在启动安装程序…";
+                            }));
+                        });
                         dlg.Dispatcher.BeginInvoke(new Action(delegate
                         {
                             status.Text = "安装程序已启动，本窗口即将关闭…";

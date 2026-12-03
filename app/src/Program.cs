@@ -23,6 +23,16 @@ namespace ZhubHub
                     SelfTest.Run(args[i + 1]);
                     return;
                 }
+                if (args[i] == "--updatetest")
+                {
+                    AppUpdate.DebugRun(args[i + 1]);
+                    return;
+                }
+                if (args[i] == "--updatedl")
+                {
+                    AppUpdate.DebugDownload(args[i + 1]);
+                    return;
+                }
             }
 
             int page = 0;

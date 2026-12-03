@@ -36,13 +36,12 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
           <TextBlock x:Name="eqValue" Text="3A通用" FontSize="13" FontWeight="SemiBold"
                      Foreground="#C33B2E" VerticalAlignment="Center"/>
-          <Border x:Name="eqOnSwitch" Background="#FBE9E6" CornerRadius="14" Padding="10,5"
-                  Margin="12,0,0,0" Cursor="Hand" VerticalAlignment="Center" ToolTip="关闭后耳机不做任何均衡处理">
-            <StackPanel Orientation="Horizontal">
-              <Ellipse x:Name="eqOnDot" Width="6" Height="6" Fill="#C33B2E" VerticalAlignment="Center"/>
-              <TextBlock x:Name="eqOnText" Text="均衡器已开启" FontSize="11.5" Foreground="#C33B2E"
-                         Margin="6,0,0,0" VerticalAlignment="Center"/>
-            </StackPanel>
+          <TextBlock x:Name="eqOnText" Text="均衡器已开启" FontSize="12.5" FontWeight="SemiBold"
+                     Foreground="#C33B2E" Margin="14,0,9,0" VerticalAlignment="Center"/>
+          <Border x:Name="eqOnSwitch" Width="48" Height="27" CornerRadius="13.5" Background="#C33B2E"
+                  Cursor="Hand" VerticalAlignment="Center" ToolTip="点击开启 / 关闭均衡器；关闭后耳机不做任何均衡处理">
+            <Ellipse x:Name="eqOnDot" Width="21" Height="21" Fill="White"
+                     HorizontalAlignment="Right" Margin="3,0"/>
           </Border>
         </StackPanel>
       </Grid>

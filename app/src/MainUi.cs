@@ -1155,6 +1155,7 @@ namespace ZhubHub
         {
             if (_fxRefreshing) return;
             _fxRefreshing = true;
+            if (_eqState != null) _eqState.Text = "正在应用音效…（声音会短暂中断约 1 秒）";
             var t = new Thread(new ThreadStart(delegate
             {
                 string info = null;
@@ -1167,12 +1168,12 @@ namespace ZhubHub
                     ReloadFx();
                     if (ok)
                     {
-                        if (_eqState != null) _eqState.Text = "已应用，音频已刷新";
+                        if (_eqState != null) _eqState.Text = "已应用，音效已生效";
                         RefreshOverviewEqSub();
                     }
                     else if (_eqState != null && info != null && info != "需要管理员权限")
                     {
-                        _eqState.Text = "已应用 · 刷新音频失败：" + info;
+                        _eqState.Text = "已保存 · 刷新音频失败：" + info;
                     }
                 }));
             }));
@@ -1527,8 +1528,12 @@ namespace ZhubHub
         private void UpdateEqOnUi()
         {
             if (_eqOnSwitch == null) return;
-            _eqOnSwitch.Background = new SolidColorBrush(_eqOn ? Color.FromRgb(0xFB, 0xE9, 0xE6) : Color.FromRgb(0xF2, 0xF3, 0xF5));
-            if (_eqOnDot != null) _eqOnDot.Fill = new SolidColorBrush(_eqOn ? CAccent : Color.FromRgb(0x9A, 0xA1, 0xA8));
+            _eqOnSwitch.Background = new SolidColorBrush(_eqOn ? CAccent : Color.FromRgb(0xC7, 0xCD, 0xD3));
+            if (_eqOnDot != null)
+            {
+                _eqOnDot.Fill = Brushes.White;
+                _eqOnDot.HorizontalAlignment = _eqOn ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            }
             if (_eqOnText != null)
             {
                 _eqOnText.Text = _eqOn ? "均衡器已开启" : "均衡器已关闭";
@@ -2330,13 +2335,11 @@ namespace ZhubHub
             row.HorizontalAlignment = HorizontalAlignment.Right;
             row.Margin = new Thickness(0, 16, 0, 0);
 
-            Border cancel = DialogOption("", "取消", "不修改", false);
-            cancel.MinWidth = 88;
-            cancel.Margin = new Thickness(0, 0, 8, 0);
+            Border cancel = DialogButton("取消", false);
+            cancel.Margin = new Thickness(0, 0, 10, 0);
             row.Children.Add(cancel);
 
-            Border okBtn = DialogOption("", "确定", "保存这个名字", true);
-            okBtn.MinWidth = 96;
+            Border okBtn = DialogButton("确定", true);
             row.Children.Add(okBtn);
 
             sp.Children.Add(row);
@@ -2538,6 +2541,36 @@ namespace ZhubHub
                 }
             }
             catch { }
+        }
+
+        // 紧凑的单行按钮，用于输入类弹窗（取消 / 确定），区别于大号双行选项卡 DialogOption。
+        private static Border DialogButton(string text, bool primary)
+        {
+            Color bg = primary ? CAccent : Colors.White;
+            Color bgHover = primary ? Color.FromRgb(0xAF, 0x32, 0x26) : Color.FromRgb(0xF2, 0xF3, 0xF5);
+            Color fg = primary ? Colors.White : CFg;
+
+            var b = new Border();
+            b.CornerRadius = new CornerRadius(9);
+            b.Padding = new Thickness(20, 8, 20, 8);
+            b.MinWidth = 84;
+            b.Background = new SolidColorBrush(bg);
+            b.BorderThickness = new Thickness(primary ? 0 : 1);
+            if (!primary) b.BorderBrush = new SolidColorBrush(Color.FromRgb(0xDD, 0xE0, 0xE4));
+            b.Cursor = Cursors.Hand;
+
+            var t = new TextBlock();
+            t.Text = text;
+            t.FontSize = 12.5;
+            t.FontWeight = FontWeights.SemiBold;
+            t.Foreground = new SolidColorBrush(fg);
+            t.HorizontalAlignment = HorizontalAlignment.Center;
+            t.VerticalAlignment = VerticalAlignment.Center;
+            b.Child = t;
+
+            b.MouseEnter += delegate { b.Background = new SolidColorBrush(bgHover); };
+            b.MouseLeave += delegate { b.Background = new SolidColorBrush(bg); };
+            return b;
         }
 
         private static Border DialogOption(string glyph, string title, string sub, bool primary)

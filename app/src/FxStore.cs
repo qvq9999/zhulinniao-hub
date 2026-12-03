@@ -165,18 +165,20 @@ namespace ZhubHub
         }
 
         /// <summary>
-        /// APO 只在音频流创建时读取参数；改完参数要重启一次音频设备，正在播放的程序才会用上新参数。
+        /// C-Media 的 APO 只在音频流创建时读取一次参数，运行中改注册表不会即时生效。
+        /// 重启 Windows 音频服务可强制所有音频流重建并重新加载 APO，从而应用新参数；
+        /// 此方式不受驱动“等待重启”标志影响（pnputil /restart-device 会被该标志挡住）。
         /// 需要管理员权限，返回 false 时由界面提示用户。
         /// </summary>
         public static bool RestartEndpointDevice(out string info)
         {
             info = null;
-            string id = FindDeviceInstanceId();
-            if (id == null) { info = "未找到耳机设备"; return false; }
             if (!IsElevated()) { info = "需要管理员权限"; return false; }
             try
             {
-                ProcessStartInfo psi = new ProcessStartInfo("pnputil.exe", "/restart-device \"" + id + "\"");
+                // -Force 一并处理依赖服务 AudioEndpointBuilder；重启后稍候服务回到 Running。
+                ProcessStartInfo psi = new ProcessStartInfo("powershell.exe",
+                    "-NoProfile -NonInteractive -Command \"Restart-Service -Name Audiosrv -Force -ErrorAction Stop; Start-Sleep -Milliseconds 1200\"");
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
                 psi.RedirectStandardOutput = true;
@@ -184,7 +186,13 @@ namespace ZhubHub
                 using (Process p = Process.Start(psi))
                 {
                     p.StandardOutput.ReadToEnd();
-                    p.WaitForExit(20000);
+                    string err = p.StandardError.ReadToEnd();
+                    p.WaitForExit(30000);
+                    if (p.ExitCode != 0)
+                    {
+                        info = string.IsNullOrEmpty(err) ? ("退出码 " + p.ExitCode) : err.Trim();
+                        return false;
+                    }
                 }
                 info = "ok";
                 return true;

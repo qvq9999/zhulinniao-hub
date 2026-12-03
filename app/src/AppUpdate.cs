@@ -129,7 +129,7 @@ namespace ZhubHub
                 "\"url\"\\s*:\\s*\"(https://api\\.github\\.com/[^\"]+/releases/assets/(\\d+))\"[^}]*?\"name\"\\s*:\\s*\"([^\"]*\\.exe)\"");
             if (am.Success) r.ExeAssetId = am.Groups[2].Value;
 
-            Match sm = Regex.Match(json, "\"name\"\\s*:\\s*\"[^\"]*\\.exe\"[\\s\\S]{0,600}?\"size\"\\s*:\\s*(\\d+)");
+            Match sm = Regex.Match(json, "\"name\"\\s*:\\s*\"[^\"]*\\.exe\"[\\s\\S]{0,2500}?\"size\"\\s*:\\s*(\\d+)");
             if (sm.Success) { try { r.Size = long.Parse(sm.Groups[1].Value); } catch { } }
 
             string num = r.Tag.TrimStart('v', 'V');

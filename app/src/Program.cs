@@ -33,6 +33,11 @@ namespace ZhubHub
                     AppUpdate.DebugDownload(args[i + 1]);
                     return;
                 }
+                if (args[i] == "--repairchild" && i + 2 < args.Length)
+                {
+                    RepairEngine.RunChild(args[i + 1], args[i + 2]);
+                    return;
+                }
             }
 
             int page = 0;

@@ -58,16 +58,31 @@ function Test-FxBinding {
     return $ok
 }
 
+function Test-ActiveEndpoint {
+    # 音效上下文必须挂在一个“活动”(DeviceState=1) 的渲染端点上；
+    # 设备重枚举后端点 GUID 会变，旧端点残留上下文但已失效，只查绑定会误判就绪。
+    $root = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render'
+    $ok = $false
+    Get-ChildItem $root -ErrorAction SilentlyContinue | ForEach-Object {
+        $st = (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).DeviceState
+        if ($st -ne 1) { return }
+        $ctx = Join-Path $_.PSPath 'FxProperties\{c31a35a5-22ec-425e-9b74-b64700f067da}'
+        if (Test-Path $ctx) { $ok = $true }
+    }
+    return $ok
+}
+
 function Check([string]$tag) {
     $apo = Test-Apo
     $fx = Test-FxBinding
-    W "[$tag] apo_registered=$apo fx_bound=$fx"
-    return @($apo, $fx)
+    $act = Test-ActiveEndpoint
+    W "[$tag] apo_registered=$apo fx_bound=$fx active_endpoint=$act"
+    return @($apo, $fx, $act)
 }
 
-# 仅检测模式：安装器用来判断音效通道是否已绑定。已绑定写标记文件并 exit 0（跳过驱动安装），否则 exit 1。
+# 仅检测模式：安装器用来判断音效通道是否已绑定且端点活动。就绪写标记文件并 exit 0（跳过驱动安装），否则 exit 1。
 if ($CheckOnly) {
-    if (Test-FxBinding) {
+    if ((Test-FxBinding) -and (Test-ActiveEndpoint)) {
         if ($Flag) { 'ok' | Out-File -FilePath $Flag -Encoding ascii -Force }
         exit 0
     }
@@ -77,12 +92,19 @@ if ($CheckOnly) {
 W "=== start $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ==="
 W "driver=$Drv"
 
+# 健康早退：驱动注册 + FX 绑定 + 活动端点三者都就绪时，不做任何驱动操作、不重启设备，
+# 避免打断/静音其它正在播放的程序，也避免产生 pending-reboot 与端点 GUID 变化。
+$before = Check 'before'
+if ($before[0] -and $before[1] -and $before[2]) {
+    W '结果：驱动、音效通道与活动端点均已就绪，跳过重装（不重启设备，不影响其它程序声音）。'
+    W "=== done $(Get-Date -Format 'HH:mm:ss') ==="
+    exit 0
+}
+
 if (-not (Test-Path (Join-Path $Drv 'ext\CM002X1_Ext.inf'))) {
     W "错误：找不到驱动目录 $Drv"
     exit 2
 }
-
-Check 'before' | Out-Null
 
 # 1) 暂存三个包
 Run @('/add-driver', (Join-Path $Drv 'base\CM002X1.Inf'))     | Out-Null
@@ -114,10 +136,10 @@ Start-Sleep -Seconds 3
 
 $r = Check 'after-apply'
 
-# 5) 关键：APO 已注册但端点没挂上 FX 绑定，同样等于音效不生效
-#    必须移除设备节点并重扫，让扩展包的 AddReg / AddComponent 真正落到新节点上
-if (-not $r[1]) {
-    W '--- 端点未绑定 FX，强制整设备重装（remove-device + scan-devices）---'
+# 5) 关键：APO 已注册但端点没挂上 FX 绑定、或绑定落在已失效的旧端点上，都等于音效不生效
+#    必须移除设备节点并重扫，让扩展包的 AddReg / AddComponent 真正落到新的活动节点上
+if (-not $r[1] -or -not $r[2]) {
+    W '--- 端点未绑定 FX 或端点非活动，强制整设备重装（remove-device + scan-devices）---'
     Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue |
         Where-Object { $_.InstanceId -like 'USB\VID_0D8C&PID_0334&MI_00*' } |
         ForEach-Object {
@@ -130,7 +152,7 @@ if (-not $r[1]) {
     for ($i = 0; $i -lt 15; $i++) {
         Start-Sleep -Seconds 3
         $r = Check ("after-rescan#" + ($i + 1))
-        if ($r[1]) { break }
+        if ($r[1] -and $r[2]) { break }
         if ($i -eq 6) {
             W '--- 重扫后仍未绑定，重新应用扩展包 ---'
             Run @('/add-driver', (Join-Path $Drv 'ext\CM002X1_Ext.inf'), '/install') | Out-Null
@@ -139,13 +161,16 @@ if (-not $r[1]) {
     }
 }
 
-if ($r[0] -and $r[1]) {
-    W '结果：驱动与音效通道都已就绪，音效 / 均衡器可以生效。'
+if ($r[0] -and $r[1] -and $r[2]) {
+    W '结果：驱动、音效通道与活动端点都已就绪，音效 / 均衡器可以生效。'
     W "=== done $(Get-Date -Format 'HH:mm:ss') ==="
     exit 0
 }
 
-if ($r[0] -and -not $r[1]) {
+if ($r[0] -and $r[1] -and -not $r[2]) {
+    W '结果：APO 与 FX 绑定都在，但没挂在活动端点上（端点 GUID 已变化/失效）。'
+    W '请拔插一次耳机让系统重建活动端点，再运行本脚本；仍不行请重启电脑。'
+} elseif ($r[0] -and -not $r[1]) {
     W '结果：APO 组件已注册，但耳机端点没有挂上音效通道（FX 绑定缺失）。'
     W '请拔插一次耳机，或重启电脑后再运行本脚本；仍不行请在设备管理器里卸载「ZhuAudio ZG3」后重新插拔。'
 } else {

@@ -95,6 +95,9 @@ namespace ZhubHub
         {
             _win = win;
             _settings = AppSettings.Load();
+            AppUpdate.MirrorMode = _settings.MirrorMode;
+            AppUpdate.MirrorManual = _settings.MirrorManual;
+            AppUpdate.MirrorCustom = _settings.MirrorCustom;
             _effects = FxCatalog.Create();
             _micEffects = FxCatalog.CreateMic();
             Resolve();
@@ -1994,6 +1997,139 @@ namespace ZhubHub
                     try { Process.Start("explorer.exe", AppDomain.CurrentDomain.BaseDirectory); } catch { }
                 };
             }
+
+            WireMirror(page);
+        }
+
+        // ================= 设置页 · 下载镜像 =================
+        private void WireMirror(FrameworkElement page)
+        {
+            var chipAuto = page.FindName("mirrorModeAuto") as Border;
+            var chipManual = page.FindName("mirrorModeManual") as Border;
+            var chipCustom = page.FindName("mirrorModeCustom") as Border;
+            var tAuto = page.FindName("mirrorModeAutoText") as TextBlock;
+            var tManual = page.FindName("mirrorModeManualText") as TextBlock;
+            var tCustom = page.FindName("mirrorModeCustomText") as TextBlock;
+            var manualPanel = page.FindName("mirrorManualPanel") as StackPanel;
+            var customPanel = page.FindName("mirrorCustomPanel") as StackPanel;
+            var combo = page.FindName("mirrorCombo") as ComboBox;
+            var customBox = page.FindName("mirrorCustomBox") as TextBox;
+            var probe = page.FindName("btnMirrorProbe") as Border;
+            var probeText = page.FindName("btnMirrorProbeText") as TextBlock;
+            var apply = page.FindName("btnMirrorApply") as Border;
+            var current = page.FindName("mirrorCurrent") as TextBlock;
+            var result = page.FindName("mirrorProbeResult") as StackPanel;
+            if (chipAuto == null || combo == null) return;
+
+            string mode = _settings.MirrorMode;
+            string manual = _settings.MirrorManual;
+            string custom = _settings.MirrorCustom;
+
+            combo.Items.Clear();
+            var itDirect = new ComboBoxItem { Content = "GitHub 直连", Tag = "direct" };
+            combo.Items.Add(itDirect);
+            foreach (string m in AppUpdate.BuiltinMirrors)
+                combo.Items.Add(new ComboBoxItem { Content = AppUpdate.HostOf(m), Tag = m });
+            foreach (ComboBoxItem it in combo.Items)
+                if ((string)it.Tag == manual) { combo.SelectedItem = it; break; }
+            if (combo.SelectedItem == null) combo.SelectedItem = itDirect;
+            customBox.Text = custom;
+
+            Action draw = delegate
+            {
+                SetChip(chipAuto, tAuto, mode == "auto");
+                SetChip(chipManual, tManual, mode == "manual");
+                SetChip(chipCustom, tCustom, mode == "custom");
+                manualPanel.Visibility = mode == "manual" ? Visibility.Visible : Visibility.Collapsed;
+                customPanel.Visibility = mode == "custom" ? Visibility.Visible : Visibility.Collapsed;
+                if (current != null)
+                {
+                    if (mode == "auto") current.Text = "当前：自动测速选最快（每次下载前测速）。";
+                    else if (mode == "manual") current.Text = "当前：手动 " + ComboLabel(combo) + "（不测速，直接下载）。";
+                    else current.Text = "当前：自定义 " + AppUpdate.HostOf(customBox.Text) + "（不测速，直接下载）。";
+                }
+            };
+            draw();
+
+            chipAuto.MouseLeftButtonUp += delegate { mode = "auto"; draw(); };
+            chipManual.MouseLeftButtonUp += delegate { mode = "manual"; draw(); };
+            chipCustom.MouseLeftButtonUp += delegate { mode = "custom"; draw(); };
+            combo.SelectionChanged += delegate { draw(); };
+            customBox.TextChanged += delegate { draw(); };
+
+            apply.MouseLeftButtonUp += delegate
+            {
+                if (mode == "custom" && string.IsNullOrEmpty(customBox.Text.Trim()))
+                {
+                    MessageBox.Show("自定义模式需要填写镜像前缀，例如 https://my-mirror.example/", "下载镜像", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                string sel = (combo.SelectedItem as ComboBoxItem != null) ? (string)((ComboBoxItem)combo.SelectedItem).Tag : "direct";
+                _settings.MirrorMode = mode;
+                _settings.MirrorManual = sel;
+                _settings.MirrorCustom = NormalizePrefix(customBox.Text);
+                _settings.Save();
+                AppUpdate.MirrorMode = mode;
+                AppUpdate.MirrorManual = sel;
+                AppUpdate.MirrorCustom = _settings.MirrorCustom;
+                customBox.Text = _settings.MirrorCustom;
+                draw();
+                if (current != null) current.Text += "  已保存。";
+            };
+
+            probe.MouseLeftButtonUp += delegate
+            {
+                if (probeText.Text == "测速中…") return;
+                probeText.Text = "测速中…";
+                result.Children.Clear();
+                AppUpdate.MirrorCustom = NormalizePrefix(customBox.Text);
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {
+                    List<AppUpdate.Channel> chans = AppUpdate.ProbeAllMirrors();
+                    _win.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        probeText.Text = "一键测速";
+                        result.Children.Clear();
+                        bool first = true;
+                        foreach (AppUpdate.Channel ch in chans)
+                        {
+                            string speed = ch.Kbps > 0 ? Math.Round(ch.Kbps) + " KB/s" : "不可用";
+                            var tb = new TextBlock
+                            {
+                                Text = (first && ch.Kbps > 0 ? "★ " : "") + ch.Label + "　" + speed,
+                                FontSize = 11.5,
+                                Margin = new Thickness(0, 3, 0, 0),
+                                Foreground = new SolidColorBrush(first && ch.Kbps > 0 ? CAccent : Color.FromRgb(0x5F, 0x66, 0x6C)),
+                                FontWeight = first && ch.Kbps > 0 ? FontWeights.SemiBold : FontWeights.Normal
+                            };
+                            result.Children.Add(tb);
+                            if (ch.Kbps > 0) first = false;
+                        }
+                        if (result.Children.Count == 0)
+                            result.Children.Add(new TextBlock { Text = "没有测到可用镜像。", FontSize = 11.5, Foreground = new SolidColorBrush(CMuted) });
+                    }));
+                });
+            };
+        }
+
+        private static string ComboLabel(ComboBox combo)
+        {
+            var it = combo.SelectedItem as ComboBoxItem;
+            return it == null ? "" : (string)it.Content;
+        }
+
+        private static string NormalizePrefix(string s)
+        {
+            s = (s ?? "").Trim();
+            if (s.Length == 0) return "";
+            if (!s.EndsWith("/")) s += "/";
+            return s;
+        }
+
+        private void SetChip(Border chip, TextBlock text, bool on)
+        {
+            chip.Background = new SolidColorBrush(on ? CAccent : Color.FromRgb(0xF2, 0xF3, 0xF5));
+            text.Foreground = new SolidColorBrush(on ? Colors.White : Color.FromRgb(0x18, 0x1B, 0x1E));
         }
 
         public void ForceClose()
@@ -2993,70 +3129,143 @@ namespace ZhubHub
         private void RunRepair()
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string cmd = IOPath.GetFullPath(IOPath.Combine(baseDir, @"..\..\修复音效.cmd"));
-            string ps1 = IOPath.GetFullPath(IOPath.Combine(baseDir, @"..\..\repair-apo.ps1"));
-            string log = IOPath.GetFullPath(IOPath.Combine(baseDir, @"..\..\driver-repair.log"));
+            string drv = IOPath.GetFullPath(IOPath.Combine(baseDir, @"..\..\driver"));
+            string log = IOPath.Combine(IOPath.GetTempPath(), "zhub-repair-live.log");
+            try { if (File.Exists(log)) File.Delete(log); } catch { }
 
-            if (!File.Exists(ps1))
+            var dlg = new Window();
+            dlg.Title = "修复音效";
+            dlg.Width = 580; dlg.Height = 480;
+            dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            dlg.Owner = _win;
+            dlg.ResizeMode = ResizeMode.NoResize;
+            dlg.Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xF6, 0xF7));
+
+            var root = new StackPanel { Margin = new Thickness(20) };
+            root.Children.Add(new TextBlock { Text = "修复音效", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(0x18, 0x1B, 0x1E)) });
+            var step = new TextBlock { Text = "准备…", FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0x5F, 0x66, 0x6C)), Margin = new Thickness(0, 10, 0, 6) };
+            root.Children.Add(step);
+            var bar = new ProgressBar { Height = 6, Minimum = 0, Maximum = 8, Value = 0 };
+            root.Children.Add(bar);
+            var logBox = new TextBox
             {
-                MessageBox.Show("没找到 repair-apo.ps1，请确认它还在程序目录里。",
-                    "竹林鸟朱雀 Hub", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
+                IsReadOnly = true,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Height = 260,
+                Margin = new Thickness(0, 12, 0, 0),
+                FontSize = 11,
+                Background = new SolidColorBrush(Colors.White),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEB))
+            };
+            root.Children.Add(logBox);
+            var closeText = new TextBlock { Text = "修复中…", FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0x91, 0x99)) };
+            var closeBtn = new Border { Background = new SolidColorBrush(Color.FromRgb(0xF2, 0xF3, 0xF5)), CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Right, Child = closeText };
+            root.Children.Add(closeBtn);
+            dlg.Content = root;
 
-            if (MessageBox.Show("这一步会以管理员权限重新注册 C-Media 音效组件，过程中耳机可能短暂断开。\n\n继续吗？",
-                    "修复音效", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
-                return;
+            bool running = true;
+            closeBtn.MouseLeftButtonUp += delegate { if (!running) dlg.Close(); };
 
-            try
+            Action<string> handle = delegate(string line)
             {
-                var psi = new ProcessStartInfo();
-                psi.FileName = "powershell.exe";
-                psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + ps1 + "\" -Drv \"" +
-                                IOPath.Combine(baseDir, @"..\..\driver") + "\" -Log \"" + log + "\"";
-                psi.Verb = "runas";
-                psi.UseShellExecute = true;
-                psi.WindowStyle = ProcessWindowStyle.Minimized;
-
-                Process p = Process.Start(psi);
-                if (p != null) p.WaitForExit(180000);
-
-                string tail = "";
-                try
+                if (line == null) return;
+                if (line.StartsWith("#STEP "))
                 {
-                    if (File.Exists(log))
-                    {
-                        string[] lines = File.ReadAllLines(log);
-                        for (int i = lines.Length - 1; i >= 0 && tail.Length < 300; i--)
-                        {
-                            string s = lines[i].Trim();
-                            if (s.StartsWith("[") || s.StartsWith("结果") || s.StartsWith("错误")) tail = s + "\n" + tail;
-                        }
-                    }
+                    string rest = line.Substring(6);
+                    int sp = rest.IndexOf(' ');
+                    if (sp > 0) { int n; int.TryParse(rest.Substring(0, sp), out n); bar.Value = n; step.Text = rest.Substring(sp + 1); }
                 }
-                catch { }
-
-                Refresh();
-                bool bound = _fx != null && _fx.Bound;
-                SelectNav(1);
-
-                if (bound)
+                else if (line.StartsWith("#DONE "))
                 {
-                    MessageBox.Show("音效组件已绑定到耳机端点，7 项效果现在可以直接调了。\n\n" + tail,
-                        "修复完成", MessageBoxButton.OK, MessageBoxImage.Information);
+                    string rest = line.Substring(6);
+                    bool ok = rest.StartsWith("ok");
+                    int sp = rest.IndexOf(' ');
+                    string msg = sp > 0 ? rest.Substring(sp + 1) : rest;
+                    bar.Value = 8;
+                    step.Text = ok ? "修复完成" : "修复未完成";
+                    logBox.AppendText(msg + "\n");
+                    logBox.ScrollToEnd();
+                    running = false;
+                    closeText.Text = "关闭";
+                    closeText.Foreground = new SolidColorBrush(Color.FromRgb(0x18, 0x1B, 0x1E));
+                    closeBtn.Cursor = System.Windows.Input.Cursors.Hand;
                 }
                 else
                 {
-                    MessageBox.Show("脚本跑完了，但音效通道仍未绑定到端点。\n\n" + tail +
-                        "\n\n建议：重启电脑后再点一次「一键修复音效」；如果还是不行，说明厂商驱动没真正接管这个 USB 音频设备。",
-                        "修复未完成", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    logBox.AppendText(line + "\n");
+                    logBox.ScrollToEnd();
                 }
-            }
-            catch (Exception ex)
+            };
+
+            if (FxStore.IsElevated())
             {
-                MessageBox.Show("启动修复失败：" + ex.Message + "\n\n可以手动右键「修复音效.cmd」以管理员身份运行。",
-                    "竹林鸟朱雀 Hub", MessageBoxButton.OK, MessageBoxImage.Warning);
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {
+                    RepairEngine.Run(drv, delegate(string l) { dlg.Dispatcher.BeginInvoke(handle, l); });
+                });
             }
+            else
+            {
+                Process child = null;
+                try
+                {
+                    var psi = new ProcessStartInfo();
+                    psi.FileName = Assembly.GetExecutingAssembly().Location;
+                    psi.Arguments = "--repairchild \"" + drv + "\" \"" + log + "\"";
+                    psi.Verb = "runas";
+                    psi.UseShellExecute = true;
+                    psi.WindowStyle = ProcessWindowStyle.Hidden;
+                    child = Process.Start(psi);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("启动修复失败：" + ex.Message, "竹林鸟朱雀 Hub", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                long pos = 0;
+                Process c = child;
+                timer.Tick += delegate
+                {
+                    try
+                    {
+                        if (File.Exists(log))
+                        {
+                            using (var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                            {
+                                fs.Seek(pos, SeekOrigin.Begin);
+                                using (var sr = new StreamReader(fs, System.Text.Encoding.UTF8))
+                                {
+                                    string ln;
+                                    while ((ln = sr.ReadLine()) != null) handle(ln);
+                                }
+                                pos = fs.Position;
+                            }
+                        }
+                    }
+                    catch { }
+                    bool exited = false;
+                    try { exited = c == null || c.HasExited; } catch { exited = true; }
+                    if (exited)
+                    {
+                        timer.Stop();
+                        if (running)
+                        {
+                            running = false;
+                            closeText.Text = "关闭";
+                            closeText.Foreground = new SolidColorBrush(Color.FromRgb(0x18, 0x1B, 0x1E));
+                            closeBtn.Cursor = System.Windows.Input.Cursors.Hand;
+                        }
+                        Refresh();
+                    }
+                };
+                timer.Start();
+            }
+
+            dlg.ShowDialog();
+            Refresh();
+            SelectNav(1);
         }
         private void RelaunchElevated()
         {

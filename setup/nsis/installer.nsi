@@ -7,7 +7,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !define APPNAME   "竹林鸟朱雀 Hub"
-!define APPVER    "1.7.4"
+!define APPVER    "1.7.5"
 !define PUBLISHER "zhulinniao"
 !define REGKEY    "Software\ZhubHub"
 !define UNKEY     "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZhubHub"
@@ -23,7 +23,7 @@ SetCompressorDictSize 64
 CRCCheck on
 XPStyle on
 
-VIProductVersion "1.7.4.0"
+VIProductVersion "1.7.5.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "CompanyName" "${PUBLISHER}"
 VIAddVersionKey "FileDescription" "${APPNAME} 安装程序"

@@ -26,6 +26,47 @@ namespace ZhubHub
             "https://ghfile.geekertao.top/"
         };
 
+        // 用户在设置页选择的下载镜像策略：auto=自动测速选最快；manual=手动指定内置镜像/直连；custom=自定义前缀
+        public static string MirrorMode = "auto";
+        public static string MirrorManual = "";   // 内置镜像前缀，或 "direct" 表示直连
+        public static string MirrorCustom = "";   // 自定义前缀，如 https://my-mirror.example/
+
+        public static string[] BuiltinMirrors { get { return (string[])Mirrors.Clone(); } }
+
+        public static string HostOf(string prefix)
+        {
+            if (string.IsNullOrEmpty(prefix)) return "";
+            int i = prefix.IndexOf("//");
+            if (i < 0) return prefix.Trim('/');
+            i += 2;
+            int j = prefix.IndexOf('/', i);
+            return j > i ? prefix.Substring(i, j - i) : prefix.Substring(i);
+        }
+
+        // 实际参与回退的镜像列表：把用户选中的放在最前，其余内置镜像作为兜底
+        private static string[] EffectiveMirrors()
+        {
+            var list = new List<string>();
+            if (MirrorMode == "manual")
+            {
+                if (!string.IsNullOrEmpty(MirrorManual) && MirrorManual != "direct") list.Add(MirrorManual);
+            }
+            else if (MirrorMode == "custom")
+            {
+                if (!string.IsNullOrEmpty(MirrorCustom)) list.Add(MirrorCustom);
+            }
+            foreach (string m in Mirrors) if (!list.Contains(m)) list.Add(m);
+            return list.ToArray();
+        }
+
+        private static string ChosenLabel()
+        {
+            if (MirrorMode == "manual")
+                return MirrorManual == "direct" ? "GitHub 直连" : HostOf(MirrorManual);
+            if (MirrorMode == "custom" && !string.IsNullOrEmpty(MirrorCustom)) return HostOf(MirrorCustom);
+            return null;
+        }
+
         public class Release
         {
             public string Tag;
@@ -69,7 +110,7 @@ namespace ZhubHub
             }
             catch (Exception ex) { err = ex.Message; }
 
-            foreach (string m in Mirrors)
+            foreach (string m in EffectiveMirrors())
             {
                 try
                 {
@@ -175,7 +216,7 @@ namespace ZhubHub
 
             if (assetApi != null) list.Add(assetApi);
             if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(r.ExeUrl);
-            foreach (string m in Mirrors)
+            foreach (string m in EffectiveMirrors())
             {
                 if (assetApi != null) list.Add(m + assetApi);
                 if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(m + r.ExeUrl);
@@ -193,7 +234,23 @@ namespace ZhubHub
         // 每条通道先并行取 256KB 样本测速，按实测速度排序（最长等 9 秒）
         public static List<Channel> Probe(Release r)
         {
-            var urls = BuildCandidates(r);
+            return ProbeUrls(BuildCandidates(r));
+        }
+
+        // 设置页“一键测速”：直连 + 全部内置镜像 + 自定义镜像，横向对比速度
+        public static List<Channel> ProbeAllMirrors()
+        {
+            var r = new Release();
+            r.ExeUrl = RepoUrl + "/releases/latest/download/ZhubHub-Setup.exe";
+            var urls = new List<string>();
+            urls.Add(r.ExeUrl);
+            foreach (string m in Mirrors) urls.Add(m + r.ExeUrl);
+            if (!string.IsNullOrEmpty(MirrorCustom)) urls.Add(MirrorCustom + r.ExeUrl);
+            return ProbeUrls(urls);
+        }
+
+        private static List<Channel> ProbeUrls(List<string> urls)
+        {
             var list = new List<Channel>();
             var threads = new List<System.Threading.Thread>();
             var gate = new object();
@@ -265,12 +322,14 @@ namespace ZhubHub
             catch { return 0; }
         }
 
-        // 按测速结果依次尝试：第一轮沿用已下好的残片续传，第二轮清空残片重来
+        // 自动模式：先测速再按速度依次尝试；手动/自定义模式：跳过测速，直接用选中的源，失败才回退其它源。
+        // 两轮：第一轮沿用已下好的残片续传，第二轮清空残片重来
         public static Action<string> Log;
 
         public static string Download(Release r, Action<int, double> progress)
         {
-            var ranked = Probe(r);
+            bool probed = MirrorMode == "auto";
+            var ranked = probed ? Probe(r) : BuildOrderedNoProbe(r);
             if (ranked.Count == 0) throw new Exception("没有可用的下载通道");
 
             string err = null;
@@ -287,7 +346,7 @@ namespace ZhubHub
             ResetPart();
             foreach (Channel ch in ranked)
             {
-                if (ch.Kbps <= 0) continue;
+                if (probed && ch.Kbps <= 0) continue;
                 try { return DownloadResume(ch.Url, r.Size, progress); }
                 catch (Exception ex)
                 {
@@ -296,6 +355,43 @@ namespace ZhubHub
                 }
             }
             throw new Exception(err ?? "所有下载通道都失败");
+        }
+
+        // 手动/自定义：不测速，选中的源排最前，直连与其余内置镜像仅作失败兜底
+        private static List<Channel> BuildOrderedNoProbe(Release r)
+        {
+            var list = new List<Channel>();
+            string assetApi = string.IsNullOrEmpty(r.ExeAssetId)
+                ? null
+                : "https://api.github.com/repos/" + Owner + "/" + Repo + "/releases/assets/" + r.ExeAssetId;
+
+            string prefix = null;
+            if (MirrorMode == "manual" && MirrorManual != "direct" && !string.IsNullOrEmpty(MirrorManual)) prefix = MirrorManual;
+            else if (MirrorMode == "custom" && !string.IsNullOrEmpty(MirrorCustom)) prefix = MirrorCustom;
+
+            if (prefix != null)
+            {
+                if (assetApi != null) list.Add(MkChannel(prefix + assetApi));
+                if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(MkChannel(prefix + r.ExeUrl));
+            }
+            if (assetApi != null) list.Add(MkChannel(assetApi));
+            if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(MkChannel(r.ExeUrl));
+            foreach (string m in Mirrors)
+            {
+                if (prefix != null && m == prefix) continue;
+                if (assetApi != null) list.Add(MkChannel(m + assetApi));
+                if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(MkChannel(m + r.ExeUrl));
+            }
+            return list;
+        }
+
+        private static Channel MkChannel(string u)
+        {
+            var c = new Channel();
+            c.Url = u;
+            c.Label = LabelOf(u);
+            c.Kbps = 0;
+            return c;
         }
 
         private static string PartPath()

@@ -22,6 +22,10 @@ namespace ZhubHub
         public string EqCustomName = "我的曲线";
         public string EqCustomGains = "0,0,0,0,0,0,0,0,0,0";
         public bool EqOn = true;
+        // 下载镜像策略：auto / manual / custom
+        public string MirrorMode = "auto";
+        public string MirrorManual = "";
+        public string MirrorCustom = "";
         // 用户保存的多条自定义曲线：Name → 10 段增益字符串
         public List<KeyValuePair<string, string>> EqCustoms = new List<KeyValuePair<string, string>>();
 
@@ -48,6 +52,9 @@ namespace ZhubHub
                     else if (k == "eqcustomname") s.EqCustomName = v;
                     else if (k == "eqcustom") s.EqCustomGains = v;
                     else if (k == "eqon") s.EqOn = v != "0";
+                    else if (k == "mirror_mode") s.MirrorMode = v;
+                    else if (k == "mirror_manual") s.MirrorManual = v;
+                    else if (k == "mirror_custom") s.MirrorCustom = v;
                     else if (k.StartsWith("myeq."))
                     {
                         int bar = v.IndexOf('\t');
@@ -82,6 +89,9 @@ namespace ZhubHub
                 sb.AppendLine("eqcustomname=" + EqCustomName);
                 sb.AppendLine("eqcustom=" + EqCustomGains);
                 sb.AppendLine("eqon=" + (EqOn ? "1" : "0"));
+                sb.AppendLine("mirror_mode=" + MirrorMode);
+                sb.AppendLine("mirror_manual=" + MirrorManual);
+                sb.AppendLine("mirror_custom=" + MirrorCustom);
                 for (int i = 0; i < EqCustoms.Count; i++)
                 {
                     sb.AppendLine("myeq." + i + "=" + EqCustoms[i].Key + "\t" + EqCustoms[i].Value);

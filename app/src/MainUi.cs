@@ -62,8 +62,18 @@ namespace ZhubHub
         private Ellipse _ovMicThumb, _ovMicMuteThumb;
         private TextBlock _ovMicVolume, _ovMicMuteText;
 
-        private static readonly Color CAccent = Color.FromRgb(0xC3, 0x3B, 0x2E);
-        private static readonly Color CAccentSoft = Color.FromRgb(0xFB, 0xED, 0xEB);
+        // 概览页麦克风语音波纹
+        private Canvas _waveCanvas;
+        private TextBlock _txtWaveState, _txtWavePeak;
+        private MicMeter _meter;
+        private DispatcherTimer _meterTimer;
+        private readonly List<Border> _waveBars = new List<Border>();
+        private readonly List<float> _waveHist = new List<float>();
+        private int _currentPage;
+        private int _waveBarCount;
+        private int _waveSilentTicks;
+
+        private static readonly Color CAccent = Color.FromRgb(0xC3, 0x3B, 0x2E);        private static readonly Color CAccentSoft = Color.FromRgb(0xFB, 0xED, 0xEB);
         private static readonly Color CFg = Color.FromRgb(0x18, 0x1B, 0x1E);
         private static readonly Color CMuted = Color.FromRgb(0x5F, 0x66, 0x6C);
         private static readonly Color CFaint = Color.FromRgb(0x8A, 0x91, 0x99);
@@ -120,6 +130,7 @@ namespace ZhubHub
             _win.Closed += delegate
             {
                 DisposeTray();
+                StopWave();
                 if (_audio != null) { _audio.Dispose(); _audio = null; }
                 if (_mic != null) { _mic.Dispose(); _mic = null; }
             };
@@ -216,6 +227,10 @@ namespace ZhubHub
             _ovMicMuteThumb = Find<Ellipse>("ovMicMuteThumb");
             _ovMicVolume = Find<TextBlock>("ovMicVolume");
             _ovMicMuteText = Find<TextBlock>("ovMicMuteText");
+            _waveCanvas = Find<Canvas>("waveCanvas");
+            _txtWaveState = Find<TextBlock>("txtWaveState");
+            _txtWavePeak = Find<TextBlock>("txtWavePeak");
+            if (_waveCanvas != null) _waveCanvas.SizeChanged += delegate { BuildWaveBars(); DrawWave(); };
 
             for (int i = 0; i < 5; i++)
             {
@@ -424,6 +439,13 @@ namespace ZhubHub
 
             // 窗口拖动改由 InstallWindowDrag 统一处理（任意空白处按住即可拖）
 
+            // 窗口收起/最小化时停掉麦克风采集，避免后台常驻占用与耗电
+            _win.IsVisibleChanged += delegate
+            {
+                if (_win.IsVisible) { if (_currentPage == 0) StartWave(); }
+                else StopWave();
+            };
+
             for (int i = 0; i < 5; i++)
             {
                 int index = i;
@@ -518,6 +540,12 @@ namespace ZhubHub
                 _ovMicMuted = _ovMic.GetMute();
             }
             DrawOverviewMic();
+            // 端点可能已更换（插拔/重启音频服务），采集句柄跟着重建
+            if (_meter != null)
+            {
+                StopWave();
+                if (_currentPage == 0 && _win.IsVisible) StartWave();
+            }
         }
 
         private void DrawOverviewMic()
@@ -558,6 +586,126 @@ namespace ZhubHub
             _ovMicVol = v;
             _ovMic.SetVolume(v);
             DrawOverviewMic();
+        }
+
+        // ===== 概览页：麦克风语音波纹 =====
+
+        private void BuildWaveBars()
+        {
+            if (_waveCanvas == null) return;
+            double w = _waveCanvas.ActualWidth;
+            if (w <= 8) return;
+            const double bw = 5;
+            const double gap = 4;
+            int count = (int)Math.Floor((w + gap) / (bw + gap));
+            if (count < 8) count = 8;
+            if (count == _waveBarCount && _waveBars.Count == count) return;
+            _waveBarCount = count;
+            _waveCanvas.Children.Clear();
+            _waveBars.Clear();
+            var brush = new SolidColorBrush(CAccent);
+            for (int i = 0; i < count; i++)
+            {
+                var b = new Border();
+                b.Width = bw;
+                b.CornerRadius = new CornerRadius(2.5);
+                b.Background = brush;
+                b.Height = 2;
+                b.Opacity = 0.2 + 0.8 * (i / (double)(count - 1));
+                Canvas.SetLeft(b, i * (bw + gap));
+                Canvas.SetBottom(b, 0);
+                _waveCanvas.Children.Add(b);
+                _waveBars.Add(b);
+            }
+            while (_waveHist.Count > count) _waveHist.RemoveAt(0);
+        }
+
+        private void DrawWave()
+        {
+            if (_waveCanvas == null) return;
+            if (_waveBars.Count == 0) BuildWaveBars();
+            double h = _waveCanvas.ActualHeight;
+            if (h <= 4) h = 58;
+            int offset = _waveBars.Count - _waveHist.Count;
+            for (int i = 0; i < _waveBars.Count; i++)
+            {
+                float v = i < offset ? 0f : _waveHist[i - offset];
+                _waveBars[i].Height = Math.Max(2, v * (h - 2));
+            }
+        }
+
+        private void SetWaveState(string text, bool live)
+        {
+            if (_txtWaveState == null) return;
+            _txtWaveState.Text = text;
+            _txtWaveState.Foreground = new SolidColorBrush(live ? CGreen : CFaint);
+        }
+
+        private void StartWave()
+        {
+            if (_waveCanvas == null) return;
+            bool present = _device != null && _device.Present;
+            if (_meter == null)
+            {
+                if (!present)
+                {
+                    SetWaveState("耳机未连接", false);
+                }
+                else
+                {
+                    FxStore cap = FxStore.Open(true);
+                    if (cap.Bound && cap.EndpointId != null) _meter = MicMeter.Start(cap.EndpointId);
+                    if (_meter == null) SetWaveState("麦克风不可用，点顶栏修复", false);
+                    else if (!_meter.Active) SetWaveState(_meter.Error != null ? _meter.Error : "麦克风不可用", false);
+                    else SetWaveState((_meter.SampleRate > 0 ? (_meter.SampleRate / 1000) + " kHz · 正在拾音" : "正在拾音"), true);
+                }
+            }
+            if (_meterTimer == null)
+            {
+                _meterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(45) };
+                _meterTimer.Tick += delegate { TickWave(); };
+            }
+            if (!_meterTimer.IsEnabled) _meterTimer.Start();
+        }
+
+        private void TickWave()
+        {
+            if (_waveCanvas == null) { StopWave(); return; }
+            float level = 0f;
+            if (_meter != null && _meter.Active) level = _meter.Take();
+            // 开方压缩，弱信号也能看出起伏
+            float norm = (float)Math.Min(1.0, Math.Sqrt(level) * 2.2);
+            _waveHist.Add(norm);
+            if (_waveHist.Count > _waveBars.Count && _waveBars.Count > 0) _waveHist.RemoveAt(0);
+            DrawWave();
+            if (_txtWavePeak != null)
+                _txtWavePeak.Text = level < 0.0005f ? "—" : Math.Round(20 * Math.Log10(level)).ToString("0") + " dB";
+
+            // 连续约 2.5 秒没有任何输入时给出提示，方便判断是麦克风开关/占用问题
+            if (level < 0.0008f) _waveSilentTicks++; else _waveSilentTicks = 0;
+            if (_txtWaveState != null && _meter != null && _meter.Active)
+            {
+                string want;
+                if (_ovMicMuted) want = "麦克风已静音";
+                else if (_waveSilentTicks > 55) want = "无输入 · 检查麦克风开关";
+                else want = (_meter.SampleRate > 0 ? (_meter.SampleRate / 1000) + " kHz · 正在拾音" : "正在拾音");
+                if (_txtWaveState.Text != want)
+                {
+                    _txtWaveState.Text = want;
+                    _txtWaveState.Foreground = new SolidColorBrush(want.IndexOf("正在拾音") >= 0 ? CGreen : CFaint);
+                }
+            }
+        }
+
+        private void StopWave()
+        {
+            if (_meterTimer != null) _meterTimer.Stop();
+            if (_meter != null) { try { _meter.Dispose(); } catch { } _meter = null; }
+            _waveHist.Clear();
+            _waveSilentTicks = 0;
+            DrawWave();
+            if (_txtWavePeak != null) _txtWavePeak.Text = "—";
+            SetWaveState(_device != null && _device.Present ? "待检测" : "耳机未连接", false);
         }
 
         private void Refresh()
@@ -852,6 +1000,7 @@ namespace ZhubHub
             }
 
             _txtPageTitle.Text = PageTitles[index];
+            _currentPage = index;
 
             if (index == 0)
             {
@@ -859,9 +1008,11 @@ namespace ZhubHub
                 _pageHost.Content = null;
                 bool present = _device != null && _device.Present;
                 _txtHeaderSub.Text = present ? _device.Name + " · USB 已连接" : "未检测到竹林鸟设备";
+                if (_win.IsVisible) StartWave();
                 return;
             }
 
+            StopWave();
             LoadPage(index);
         }
 

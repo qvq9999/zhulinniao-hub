@@ -1,41 +1,38 @@
-﻿# 竹林鸟朱雀 Hub（zhulinniao-hub）
+﻿# 竹林鸟朱雀 Hub（ZhubHub）
 
-竹林鸟朱雀 ZG3 / CM002X1 原版驱动面板（C-Media Xear 方案）的**现代化重构版**，只重做界面，功能的读写口径与原版 1:1 对齐。
+竹林鸟朱雀 ZG3 / C-Media CM002X1 原版驱动面板（Xear 方案）的**开源第三方重构版**：只重做界面与交互，音效 / 均衡器 / 麦克风的读写口径与原版对齐，参数写在驱动自带的 APO 属性存储里，与官方面板共用同一份配置。
 
-> 当前实现：原生 WPF（.NET Framework 4.8，`csc.exe` 零第三方依赖编译），单进程，约 130 KB。
-> 早期 Tauri v2（Rust + React）版本已归档到 [`legacy/tauri-app/`](./legacy/tauri-app)，仅作历史参考。
+> 当前实现：**原生 WPF**（.NET Framework 4.8，系统 `csc.exe` 零第三方依赖编译），单进程，约 190 KB。
+> 最新版本 **v2.0.0**；Release 版本线为 `… → v1.2.2 → v2.0.0（最新）`。
+> 本项目为非官方重构，与竹林鸟官方无隶属关系。
 
 ## 功能
 
-- **概览**：设备卡（名称 / 驱动版本 / 端点格式 / 设备 ID）、12 组 EQ 快捷选择、播放音量、麦克风音量与静音、设备信息。
-- **音效**：6 项耳机音效开关，直接写 C-Media APO 属性存储。
-- **均衡器**：10 段竖推子（30 Hz — 16 kHz，±20 dB，1 dB 步进），12 组官方预设（数据取自官方 `UI/Configs/EQPreset.json`），顶部一键**开启 / 关闭均衡器**；自定义曲线可保存多条，并支持**改名、删除**。概览页的预设胶囊与本页共用同一份数据，任一处切换都会同步。
-- **麦克风**：输入音量、降噪 / 回声消除开关。
-- **设置**：设备信息、开机自启动、关于（版本、设置文件路径、项目地址、检查更新）。
-- **窗口**：任意空白处按住即可拖动（不再局限于顶栏）；四边与四角可拖动缩放，最小 980×660。
-- **托盘**：最小化收进托盘，单击托盘图标恢复窗口；重复启动 exe 只会唤起已运行的实例。
-- **在线更新**：每次启动自动检查新版本；更新时先在多个 GitHub 镜像间测速，用最快通道**后台静默下载**（关掉弹窗也继续，顶栏胶囊显示进度与速度），下好后再提示安装。
+- **概览**：设备卡（名称 / 驱动版本 / 端点格式 / 设备 ID / 音效通道状态）、EQ 预设快捷选择、播放音量、麦克风音量与静音。
+- **音效**：6 项耳机音效（7.1 环绕、音频明亮化、动态低频、智能音量、人声清晰化、环绕扩增），含模式 / 等级 / 频段等子参数，直接写 C-Media APO 属性存储。
+- **均衡器**：10 段竖推子（30 Hz — 16 kHz，±20 dB），官方预设 + 多条自定义曲线（可**保存 / 改名 / 删除**），顶部醒目的**开启 / 关闭**开关；与概览页预设共用同一份数据。
+- **麦克风**：输入音量、麦克风降噪（强度可调）、Xear 魔幻音效（怪兽 / 卡通 / 男生 / 女生）。
+- **修复音效**：软件内**可视化进度页**（当前步骤 + 进度条 + 实时日志），不再弹出外置终端；驱动 / 音效通道 / 活动端点均就绪时**健康早退**，不重装驱动、不重启设备、不影响其它程序声音。
+- **设置**：开机自启动、**下载镜像管理**、关于（版本 / 设置文件路径 / 项目地址）、检查更新。
+- **下载镜像**：自动测速 / 手动指定 / 自定义三种模式；手动可切换内置镜像或直连，自定义可填任意前缀镜像；**一键测速**横向对比并标出最快；手动 / 自定义模式下载**不再先测速**，直接用所选源。
+- **在线更新**：每次启动自动检查新版本；多镜像测速选最快（自动模式）或直接用所选源（手动 / 自定义），**后台静默下载**（关弹窗也继续），更新弹窗内实时显示进度与速度，下好一键安装；新版启动时自动清理下载残留；**用户设置完整保留**。
+- **窗口 / 托盘**：任意空白处按住拖动，四边四角缩放；最小化收进托盘，单击恢复；重复启动只唤起已运行实例。
 
 ## 目录结构
 
 ```
 .
-├── app/                  # 当前实现：WPF 源码（src/ + assets/ + build.ps1）
-├── setup/                # 安装器：nsis/ 为 NSIS 脚本（默认），Setup.cs 为早期 csc 单文件安装器
-├── driver/               # 耳机驱动：base / apo / ext（安装器会注册并重启设备）
-├── legacy/tauri-app/     # 早期 Tauri v2 实现（归档）
-├── prototype/            # 早期纯 HTML 原型
-├── design/               # Design Token 与页面规格
-├── docs/                 # ADR、命令契约、通道全景图、原版对齐规格
-├── 功能对照表.md
-├── 完整制作步骤.md
-├── repair-apo.ps1        # 修复音效（重新注册 APO）
-└── 修复音效.cmd
+├── app/                  # WPF 源码（src/ + pages/ + assets/ + build.ps1）
+├── setup/                # 安装器：nsis/installer.nsi（默认）+ build-nsis.ps1；Setup.cs 为早期备用安装器
+├── driver/               # 耳机驱动：base / apo / ext（首次安装时注册）
+├── repair-apo.ps1        # 修复音效脚本（安装器 / 命令行备用）
+├── 修复音效.cmd / 一键修复音效.cmd
+└── README.md
 ```
 
 ## 构建
 
-需要 Windows 自带的 .NET Framework 4.8（`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`），无需安装 SDK。
+只需 Windows 自带的 .NET Framework 4.8（`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`），无需安装 SDK。
 
 ```powershell
 # 编译主程序 -> app\bin\ZhubHub.exe
@@ -43,19 +40,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\app\build.ps1
 
 # 打包 NSIS 安装器 -> dist\ZhubHub-Setup.exe（会先编译主程序）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup\build-nsis.ps1
-
-# 早期 csc 单文件安装器（备用）
-# powershell -NoProfile -ExecutionPolicy Bypass -File .\setup\build-setup.ps1
 ```
 
-NSIS 安装器默认装到 `C:\Program Files\ZhubHub`，**安装向导里可以自定义安装目录**（会记住上次选择）；安装时用 `pnputil` 安装 / 更新驱动、注册 APO、重启耳机设备，并创建桌面与开始菜单快捷方式，注册标准卸载项（设置 → 应用 里可卸载）。
+NSIS 安装器**支持自定义安装目录**（记住上次选择）；安装前先原生检测音效通道，已就绪则**跳过驱动安装、不重启设备**，仅首次安装或缺失时才用 `pnputil` 注册驱动；未变更的驱动文件跳过重拷以加快更新。创建桌面 / 开始菜单快捷方式与标准卸载项；卸载保留 `%APPDATA%\ZhubHub` 里的用户设置。
+
+## 生效机制说明
+
+C-Media APO 只在音频流创建时读取一次参数，运行中改注册表不会即时生效。因此切换音效 / EQ 后程序会快速重启 Windows 音频服务（约 0.5 秒）重建音频流以应用新参数；这是该驱动方案下最短的中断方式。
 
 ## 调试参数
 
-`ZhubHub.exe --page 0..4`（概览 / 音效 / 均衡器 / 麦克风 / 设置）、`--shot <png>`、`--exitdlg <png>`、`--traytest <txt>`、`--clicktest min|close <txt>`、`--selftest <txt>`、`--updatetest <txt>`、`--updatedl <txt>`、`--updshot <png>`、`--upddlshot <png>`。
+`ZhubHub.exe --page 0..4`（概览 / 音效 / 均衡器 / 麦克风 / 设置）、`--shot <png>`、`--exitdlg <png>`、`--traytest <txt>`、`--clicktest min|close <txt>`、`--selftest <txt>`、`--updatetest <txt>`、`--updatedl <txt>`、`--updshot <png>`、`--upddlshot <png>`、`--repaircheck <flag>`、`--repair <drv> <log>`、`--repairchild <drv> <log>`。
 
 ## 说明
 
-- 只对本设备（`VID_0D8C&PID_0334`）实际开放的通道做界面，原版未开放的空间音频、LED 等页面不造假界面。
-- 所有音效、EQ 参数写在驱动自带的 APO 属性存储里，与官方面板共用同一份配置。
-- 本项目为非官方重构，与竹林鸟官方无隶属关系。
+- 只对本设备（`VID_0D8C&PID_0334`）实际开放的通道做界面，原版未开放的空间音频、LED 等不造假界面。
+- 音效 / EQ / 麦克风参数与官方面板共用同一份 APO 配置。
+- 更新下载默认走 GitHub 加速镜像，可在设置中手动切换或自定义。

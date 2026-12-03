@@ -4,6 +4,6 @@
 [assembly: AssemblyProduct("竹林鸟朱雀 Hub")]
 [assembly: AssemblyCompany("zhulinniao")]
 [assembly: AssemblyDescription("竹林鸟朱雀 Hub · 原生控制面板")]
-[assembly: AssemblyVersion("1.7.2.0")]
-[assembly: AssemblyFileVersion("1.7.2.0")]
+[assembly: AssemblyVersion("1.7.3.0")]
+[assembly: AssemblyFileVersion("1.7.3.0")]
 

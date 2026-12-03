@@ -165,9 +165,10 @@ namespace ZhubHub
         }
 
         /// <summary>
-        /// C-Media 的 APO 只在音频流创建时读取一次参数，运行中改注册表不会即时生效。
+        /// C-Media 的 APO 只在音频流创建时读取一次参数，运行中改注册表不会即时生效（已实测确认不轮询）。
         /// 重启 Windows 音频服务可强制所有音频流重建并重新加载 APO，从而应用新参数；
         /// 此方式不受驱动“等待重启”标志影响（pnputil /restart-device 会被该标志挡住）。
+        /// 用进程内 ServiceController 直接停启，省去启动 PowerShell 的开销，中断约 0.5 秒。
         /// 需要管理员权限，返回 false 时由界面提示用户。
         /// </summary>
         public static bool RestartEndpointDevice(out string info)
@@ -176,22 +177,33 @@ namespace ZhubHub
             if (!IsElevated()) { info = "需要管理员权限"; return false; }
             try
             {
-                // -Force 一并处理依赖服务 AudioEndpointBuilder；重启后稍候服务回到 Running。
-                ProcessStartInfo psi = new ProcessStartInfo("powershell.exe",
-                    "-NoProfile -NonInteractive -Command \"Restart-Service -Name Audiosrv -Force -ErrorAction Stop; Start-Sleep -Milliseconds 1200\"");
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                psi.RedirectStandardOutput = true;
-                psi.RedirectStandardError = true;
-                using (Process p = Process.Start(psi))
+                using (var svc = new System.ServiceProcess.ServiceController("Audiosrv"))
                 {
-                    p.StandardOutput.ReadToEnd();
-                    string err = p.StandardError.ReadToEnd();
-                    p.WaitForExit(30000);
-                    if (p.ExitCode != 0)
+                    var stopped = new List<System.ServiceProcess.ServiceController>();
+                    foreach (var d in svc.DependentServices)
                     {
-                        info = string.IsNullOrEmpty(err) ? ("退出码 " + p.ExitCode) : err.Trim();
-                        return false;
+                        try
+                        {
+                            if (d.Status == System.ServiceProcess.ServiceControllerStatus.Running)
+                            {
+                                d.Stop();
+                                d.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(5));
+                                stopped.Add(d);
+                            }
+                        }
+                        catch { }
+                    }
+                    if (svc.Status != System.ServiceProcess.ServiceControllerStatus.Stopped)
+                    {
+                        svc.Stop();
+                        svc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(5));
+                    }
+                    svc.Start();
+                    svc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(5));
+                    foreach (var d in stopped)
+                    {
+                        try { d.Start(); d.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(5)); }
+                        catch { }
                     }
                 }
                 info = "ok";

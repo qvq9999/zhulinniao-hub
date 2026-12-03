@@ -1144,7 +1144,7 @@ namespace ZhubHub
             if (_fxRefreshTimer == null)
             {
                 _fxRefreshTimer = new DispatcherTimer();
-                _fxRefreshTimer.Interval = TimeSpan.FromMilliseconds(1300);
+                _fxRefreshTimer.Interval = TimeSpan.FromMilliseconds(450);
                 _fxRefreshTimer.Tick += delegate { _fxRefreshTimer.Stop(); StartFxRefresh(); };
             }
             _fxRefreshTimer.Stop();
@@ -1155,7 +1155,7 @@ namespace ZhubHub
         {
             if (_fxRefreshing) return;
             _fxRefreshing = true;
-            if (_eqState != null) _eqState.Text = "正在应用音效…（声音会短暂中断约 1 秒）";
+            if (_eqState != null) _eqState.Text = "正在应用音效…（声音短暂中断约半秒）";
             var t = new Thread(new ThreadStart(delegate
             {
                 string info = null;

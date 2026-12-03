@@ -12,6 +12,7 @@ if (Test-Path $out) { Remove-Item $out -Force }
 
 $refs = @(
     (Join-Path $fw 'System.Management.dll'),
+    (Join-Path $fw 'System.ServiceProcess.dll'),
     (Join-Path $fw 'System.Xaml.dll'),
     (Join-Path $fw 'System.Drawing.dll'),
     (Join-Path $fw 'System.Windows.Forms.dll'),

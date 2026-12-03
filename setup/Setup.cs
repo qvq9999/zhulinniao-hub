@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -12,7 +12,7 @@ using Microsoft.Win32;
 // 用 pnputil 注册驱动与 APO，建快捷方式，最后启动主程序。
 internal static class Setup
 {
-    private const string Ver = "2.0.0";
+    private const string Ver = "2.0.1";
     private static string _log;
 
     private static readonly string TargetDir = Path.Combine(

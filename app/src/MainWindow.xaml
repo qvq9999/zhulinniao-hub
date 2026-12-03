@@ -9,6 +9,14 @@
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
 
   <Window.Resources>
+    <!-- 全局关闭 WPF 焦点虚线框：点击滚动区/输入框后不再出现包围虚线 -->
+    <Style x:Key="{x:Static SystemParameters.FocusVisualStyleKey}">
+      <Setter Property="Control.Template" Value="{x:Null}"/>
+    </Style>
+    <Style TargetType="ScrollViewer">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="IsTabStop" Value="False"/>
+    </Style>
     <Style TargetType="TextBlock">
       <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
     </Style>

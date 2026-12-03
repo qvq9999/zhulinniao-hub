@@ -562,11 +562,38 @@ namespace ZhubHub
 
         private void Refresh()
         {
-            _device = DeviceProbe.Scan();
+            DeviceSnapshot snap = DeviceProbe.Scan();
+            // 探测失败时沿用上次状态，避免偶发 WMI 异常把界面误刷成「未连接」
+            if (snap.Unknown && _device != null && _device.Present)
+            {
+                snap = _device;
+                snap.Unknown = false;
+            }
+            _device = snap;
             ApplyDevice();
             ApplyApo();
             ReloadAudio();
             ReloadFx();
+        }
+
+        private bool _audioRetryPending;
+
+        // 端点短暂消失时延迟重挂，最多重试若干次，避免刷出「未连接」后再不恢复
+        private void ScheduleAudioRetry()
+        {
+            _audioRetryPending = true;
+            int tries = 0;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+            timer.Tick += delegate
+            {
+                tries++;
+                if (_audio != null && _audio.IsAlive) { timer.Stop(); _audioRetryPending = false; return; }
+                if (_device == null || !_device.Present) { timer.Stop(); _audioRetryPending = false; return; }
+                if (tries > 4) { timer.Stop(); _audioRetryPending = false; return; }
+                ReloadAudio();
+                if (_hasAudio) { timer.Stop(); _audioRetryPending = false; }
+            };
+            timer.Start();
         }
 
         private void ReloadAudio()
@@ -590,7 +617,9 @@ namespace ZhubHub
             }
             else if (_txtFormat != null)
             {
-                _txtFormat.Text = "耳机未连接";
+                _txtFormat.Text = present ? "音效通道未就绪" : "耳机未连接";
+                // 设备在位但端点暂时取不到（多为切换音效重启音频服务的瞬间），稍后重挂一次
+                if (present && !_audioRetryPending) ScheduleAudioRetry();
             }
 
             DrawVolume();
@@ -838,6 +867,7 @@ namespace ZhubHub
                     var page = (FrameworkElement)XamlReader.Load(s);
                     _pageHost.Content = page;
                     _pageOverlay.Visibility = Visibility.Visible;
+                    KillFocusVisuals(page);
 
                     switch (index)
                     {
@@ -854,6 +884,19 @@ namespace ZhubHub
             {
                 MessageBox.Show("页面加载失败：" + ex.Message);
             }
+        }
+
+        // 页面载入后统一去掉焦点虚线框：滚动区不可聚焦，所有元素不画 FocusVisual
+        private static void KillFocusVisuals(DependencyObject root)
+        {
+            if (root == null) return;
+            var sc = root as ScrollViewer;
+            if (sc != null) { sc.Focusable = false; sc.IsTabStop = false; }
+            var fe = root as FrameworkElement;
+            if (fe != null) fe.FocusVisualStyle = null;
+            int n = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+                KillFocusVisuals(System.Windows.Media.VisualTreeHelper.GetChild(root, i));
         }
 
         // ================= 音效页 =================

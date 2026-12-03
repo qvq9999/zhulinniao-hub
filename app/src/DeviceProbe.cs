@@ -8,6 +8,7 @@ namespace ZhubHub
     internal sealed class DeviceSnapshot
     {
         public bool Present;
+        public bool Unknown;       // 探测本身失败（WMI 异常等）：界面应保持上次状态，不要当成「未连接」
         public string Name = "未检测到耳机";
         public string InstanceId = "";
         public bool ApoBound;      // 端点已绑定音效通道
@@ -26,46 +27,71 @@ namespace ZhubHub
             var snap = new DeviceSnapshot();
 
             // 1) 设备是否存在，取音频接口节点（MI_00）的名称
-            try
+            //    WMI 偶发异常/驱动重启瞬间查不到，会导致误报「未连接」：
+            //    先重试 WMI，仍失败则用注册表 Enum 兜底，两者都拿不到才标记 Unknown。
+            bool queried = false;
+            for (int attempt = 0; attempt < 3 && !queried; attempt++)
             {
-                string bestName = null;
-                string bestId = null;
-                int bestScore = -1;
-
-                using (var searcher = new ManagementObjectSearcher(
-                    "SELECT Name, PNPDeviceID FROM Win32_PnPEntity WHERE PNPDeviceID LIKE 'USB\\\\VID_0D8C&PID_0334%'"))
+                try
                 {
-                    foreach (ManagementObject mo in searcher.Get())
+                    string bestName = null;
+                    string bestId = null;
+                    int bestScore = -1;
+
+                    using (var searcher = new ManagementObjectSearcher(
+                        "SELECT Name, PNPDeviceID FROM Win32_PnPEntity WHERE PNPDeviceID LIKE 'USB\\\\VID_0D8C&PID_0334%'"))
                     {
-                        string name = mo["Name"] as string;
-                        string id = mo["PNPDeviceID"] as string;
-                        if (string.IsNullOrEmpty(id)) continue;
-
-                        int score = 0;
-                        if (id.IndexOf("MI_00", StringComparison.OrdinalIgnoreCase) >= 0) score = 3;
-                        else if (id.IndexOf("MI_", StringComparison.OrdinalIgnoreCase) >= 0) score = 1;
-                        if (!string.IsNullOrEmpty(name) &&
-                            name.IndexOf("Composite", StringComparison.OrdinalIgnoreCase) < 0) score++;
-
-                        if (score > bestScore)
+                        foreach (ManagementObject mo in searcher.Get())
                         {
-                            bestScore = score;
-                            bestId = id;
-                            bestName = name;
+                            string name = mo["Name"] as string;
+                            string id = mo["PNPDeviceID"] as string;
+                            if (string.IsNullOrEmpty(id)) continue;
+
+                            int score = 0;
+                            if (id.IndexOf("MI_00", StringComparison.OrdinalIgnoreCase) >= 0) score = 3;
+                            else if (id.IndexOf("MI_", StringComparison.OrdinalIgnoreCase) >= 0) score = 1;
+                            if (!string.IsNullOrEmpty(name) &&
+                                name.IndexOf("Composite", StringComparison.OrdinalIgnoreCase) < 0) score++;
+
+                            if (score > bestScore)
+                            {
+                                bestScore = score;
+                                bestId = id;
+                                bestName = name;
+                            }
                         }
                     }
-                }
 
-                if (bestId != null)
+                    queried = true;
+                    if (bestId != null)
+                    {
+                        snap.Present = true;
+                        snap.InstanceId = bestId;
+                        if (!string.IsNullOrEmpty(bestName)) snap.Name = bestName;
+                    }
+                }
+                catch
+                {
+                    System.Threading.Thread.Sleep(60);
+                }
+            }
+
+            // 注册表兜底：设备实例键存在即视为在位（WMI 不可用时的可靠判据）
+            if (!queried || !snap.Present)
+            {
+                string regId = ReadPresentFromRegistry();
+                if (regId != null)
                 {
                     snap.Present = true;
-                    snap.InstanceId = bestId;
-                    if (!string.IsNullOrEmpty(bestName)) snap.Name = bestName;
+                    if (string.IsNullOrEmpty(snap.InstanceId)) snap.InstanceId = regId;
+                    if (snap.Name == "未检测到耳机") snap.Name = "ZhuAudio ZG3";
+                    queried = true;
                 }
             }
-            catch
-            {
-            }
+
+            // 完全无法判断（例如注册表也读不到且 WMI 抛异常）→ 标 Unknown，界面沿用上次状态
+            if (!queried) snap.Unknown = true;
+            else if (!snap.Present) snap.Unknown = false;
 
             // 2) 音效通道是否已绑定（看设备节点 #GlobalTopo 下是否真写入了 C-Media SFX）
             try
@@ -88,6 +114,31 @@ namespace ZhubHub
 
             snap.DriverVersion = ReadPnpDriverVersion();
             return snap;
+        }
+
+        // 注册表兜底：USB\VID_0D8C&PID_0334&MI_00 下存在设备实例且未被禁用 → 在位
+        private static string ReadPresentFromRegistry()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Enum\USB\VID_0D8C&PID_0334&MI_00"))
+                {
+                    if (k == null) return null;
+                    foreach (string inst in k.GetSubKeyNames())
+                    {
+                        using (RegistryKey ik = k.OpenSubKey(inst))
+                        {
+                            if (ik == null) continue;
+                            object flags = ik.GetValue("ConfigFlags");
+                            if (flags is int && ((int)flags & 0x1) != 0) continue; // CONFIGFLAG_DISABLED
+                            return @"USB\VID_0D8C&PID_0334&MI_00\" + inst;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
         }
 
         private static string ReadPnpDriverVersion()

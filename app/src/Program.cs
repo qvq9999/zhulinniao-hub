@@ -43,6 +43,7 @@ namespace ZhubHub
             string trayOut = null;
             string updShot = null;
             string updDlShot = null;
+            Size? winSize = null;
             for (int i = 0; i < args.Length - 1; i++)
             {
                 if (args[i] == "--page") int.TryParse(args[i + 1], out page);
@@ -52,6 +53,7 @@ namespace ZhubHub
                 if (args[i] == "--updshot") updShot = args[i + 1];
                 if (args[i] == "--upddlshot") updDlShot = args[i + 1];
                 if (args[i] == "--clicktest" && i + 2 < args.Length) { click = args[i + 1]; clickOut = args[i + 2]; }
+                if (args[i] == "--size" && i + 1 < args.Length) { string[] wh = args[i + 1].Split('x'); double ww, hh; if (wh.Length == 2 && double.TryParse(wh[0], out ww) && double.TryParse(wh[1], out hh)) { winSize = new Size(ww, hh); } }
             }
 
             var app = new Application();
@@ -78,6 +80,7 @@ namespace ZhubHub
             {
                 if (stream == null) throw new InvalidOperationException("缺少界面资源 MainWindow.xaml");
                 win = (Window)XamlReader.Load(stream);
+                if (winSize.HasValue) { win.Width = winSize.Value.Width; win.Height = winSize.Value.Height; }
             }
 
             var ui = new MainUi(win, page);

@@ -24,12 +24,27 @@
       </Grid.RowDefinitions>
 
       <Grid Grid.Row="0">
-        <StackPanel>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Margin="0,0,16,0">
           <TextBlock Text="10 段图形均衡" FontSize="15" FontWeight="SemiBold" Foreground="#181B1E"/>
-          <TextBlock Text="与官方一致：每段一根竖直推子，上下拖动单独调整，范围 -20 ~ +20 dB" FontSize="11" Foreground="#8A9199" Margin="0,5,0,0"/>
+          <TextBlock Text="与官方一致：每段一根竖直推子，上下拖动单独调整，范围 -20 ~ +20 dB" FontSize="11"
+                     Foreground="#8A9199" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
-        <TextBlock x:Name="eqValue" Text="3A通用" FontSize="13" FontWeight="SemiBold"
-                   Foreground="#C33B2E" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <TextBlock x:Name="eqValue" Text="3A通用" FontSize="13" FontWeight="SemiBold"
+                     Foreground="#C33B2E" VerticalAlignment="Center"/>
+          <Border x:Name="eqOnSwitch" Background="#FBE9E6" CornerRadius="14" Padding="10,5"
+                  Margin="12,0,0,0" Cursor="Hand" VerticalAlignment="Center" ToolTip="关闭后耳机不做任何均衡处理">
+            <StackPanel Orientation="Horizontal">
+              <Ellipse x:Name="eqOnDot" Width="6" Height="6" Fill="#C33B2E" VerticalAlignment="Center"/>
+              <TextBlock x:Name="eqOnText" Text="均衡器已开启" FontSize="11.5" Foreground="#C33B2E"
+                         Margin="6,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
       </Grid>
 
       <!-- 刻度 + 推子 -->
@@ -75,7 +90,13 @@
       </StackPanel>
 
       <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
-        <StackPanel x:Name="eqPresets"/>
+        <StackPanel>
+          <StackPanel x:Name="eqPresets"/>
+          <TextBlock Text="我的曲线" FontSize="12" FontWeight="SemiBold" Foreground="#181B1E" Margin="2,14,0,0"/>
+          <TextBlock x:Name="eqMyEmpty" Text="还没有保存的曲线：调好推子后点下方「保存曲线」" FontSize="10.5"
+                     Foreground="#B4BAC0" TextWrapping="Wrap" Margin="2,6,0,0"/>
+          <StackPanel x:Name="eqMyPresets"/>
+        </StackPanel>
       </ScrollViewer>
 
       <StackPanel Grid.Row="2" Margin="0,10,0,0">
@@ -93,12 +114,8 @@
             <TextBlock Text="保存曲线" FontSize="11.5" Foreground="#FFFFFF"/>
           </Border>
         </Grid>
-        <Grid Margin="0,10,0,0">
-          <Border x:Name="btnEqReset" Background="#F2F3F5" CornerRadius="8" Padding="14,8" HorizontalAlignment="Left" Cursor="Hand">
-            <TextBlock Text="恢复 3A通用" FontSize="11.5" Foreground="#181B1E"/>
-          </Border>
-          <TextBlock Text="12 组 + 自定义" FontSize="10.5" Foreground="#B4BAC0" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-        </Grid>
+        <TextBlock Text="曲线保存在本机，可随时改名或删除" FontSize="10.5" Foreground="#B4BAC0"
+                   HorizontalAlignment="Right" Margin="0,8,0,0"/>
       </StackPanel>
     </Grid>
   </Border>

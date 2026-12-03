@@ -1,7 +1,8 @@
-# ---------- 构建产物 ----------
+﻿# ---------- 构建产物 ----------
 app/bin/
 dist/
 setup/payload.zip
+setup/stage/
 dist-ssr/
 node_modules/
 

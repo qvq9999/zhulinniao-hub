@@ -81,7 +81,12 @@ namespace ZhubHub
         private TextBlock _eqValue, _eqState;
         private double[] _gains = new double[10];
         private readonly List<Border> _eqPresetChips = new List<Border>();
-        private Border _eqCustomChip;
+        private StackPanel _eqMyPresets;
+        private TextBlock _eqMyEmpty;
+        private Border _eqOnSwitch;
+        private Ellipse _eqOnDot;
+        private TextBlock _eqOnText;
+        private bool _eqOn = true;
         private int _eqActive = -1;
         private int _eqDragBand = -1;
         private static readonly int[] Freqs = EqOfficial.Freqs;
@@ -95,6 +100,8 @@ namespace ZhubHub
             Resolve();
             Wire();
             ApplyShellClip();
+            InstallWindowDrag();
+            InstallWindowResize();
             Refresh();
             StartUpdateWatch();
             if (initialPage > 0) SelectNav(initialPage);
@@ -215,6 +222,177 @@ namespace ZhubHub
             }
         }
 
+        // ===== 窗口拖动 / 缩放 =====
+        private bool _dragPending;
+        private Point _dragStart;
+
+        // 任意非交互区域按住即拖动；4px 起拖，避免吞掉普通点击
+        private void InstallWindowDrag()
+        {
+            _win.PreviewMouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                if (e.ClickCount >= 2) return;
+                if (IsInteractive(e.OriginalSource as DependencyObject)) return;
+                _dragPending = true;
+                _dragStart = ScreenPoint(e);
+            };
+            _win.PreviewMouseMove += delegate(object s, MouseEventArgs e)
+            {
+                if (!_dragPending) return;
+                if (e.LeftButton != MouseButtonState.Pressed) { _dragPending = false; return; }
+                Point p = ScreenPoint(e);
+                if (Math.Abs(p.X - _dragStart.X) < 4 && Math.Abs(p.Y - _dragStart.Y) < 4) return;
+                _dragPending = false;
+                if (_win.WindowState != WindowState.Normal) return;
+                try { _win.DragMove(); } catch { }
+            };
+            _win.PreviewMouseLeftButtonUp += delegate { _dragPending = false; };
+        }
+
+        private Point ScreenPoint(MouseEventArgs e)
+        {
+            Point p;
+            try { p = _win.PointToScreen(e.GetPosition(_win)); }
+            catch { return new Point(0, 0); }
+
+            double sx = 1, sy = 1;
+            try
+            {
+                var src = PresentationSource.FromVisual(_win);
+                if (src != null && src.CompositionTarget != null)
+                {
+                    sx = src.CompositionTarget.TransformToDevice.M11;
+                    sy = src.CompositionTarget.TransformToDevice.M22;
+                }
+            }
+            catch { }
+            if (sx <= 0.01) sx = 1;
+            if (sy <= 0.01) sy = 1;
+            return new Point(p.X / sx, p.Y / sy);
+        }
+
+        // 按钮、输入框、滑杆、滚动条、带手型光标的可点元素都不触发拖动
+        private static bool IsInteractive(DependencyObject src)
+        {
+            if (src == null) return true;
+            try
+            {
+                for (DependencyObject d = src; d != null; d = VisualTreeHelper.GetParent(d))
+                {
+                    if (d is System.Windows.Controls.Primitives.ButtonBase) return true;
+                    if (d is TextBox) return true;
+                    if (d is System.Windows.Controls.Primitives.ScrollBar) return true;
+                    if (d is System.Windows.Controls.Primitives.Thumb) return true;
+                    if (d is Slider || d is ComboBox) return true;
+                    if (d is System.Windows.Controls.Primitives.Selector) return true;
+
+                    var fe = d as FrameworkElement;
+                    if (fe != null && fe.Cursor != null && fe.Cursor != Cursors.Arrow) return true;
+                    if (d is Window) break;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private void InstallWindowResize()
+        {
+            var content = _win.Content as UIElement;
+            if (content == null) return;
+
+            _win.Content = null;
+            var root = new Grid();
+            root.Background = Brushes.Transparent;
+            root.Children.Add(content);
+            var grips = new Grid();
+            root.Children.Add(grips);
+            _win.Content = root;
+
+            AddGrip(grips, 6, double.NaN, HorizontalAlignment.Left, VerticalAlignment.Stretch, 1, Cursors.SizeWE);
+            AddGrip(grips, 6, double.NaN, HorizontalAlignment.Right, VerticalAlignment.Stretch, 2, Cursors.SizeWE);
+            AddGrip(grips, double.NaN, 6, HorizontalAlignment.Stretch, VerticalAlignment.Top, 4, Cursors.SizeNS);
+            AddGrip(grips, double.NaN, 6, HorizontalAlignment.Stretch, VerticalAlignment.Bottom, 8, Cursors.SizeNS);
+            AddGrip(grips, 12, 12, HorizontalAlignment.Left, VerticalAlignment.Top, 5, Cursors.SizeNWSE);
+            AddGrip(grips, 12, 12, HorizontalAlignment.Right, VerticalAlignment.Top, 6, Cursors.SizeNESW);
+            AddGrip(grips, 12, 12, HorizontalAlignment.Left, VerticalAlignment.Bottom, 9, Cursors.SizeNESW);
+            AddGrip(grips, 12, 12, HorizontalAlignment.Right, VerticalAlignment.Bottom, 10, Cursors.SizeNWSE);
+        }
+
+        private void AddGrip(Grid host, double w, double h, HorizontalAlignment ha, VerticalAlignment va, int edge, Cursor cursor)
+        {
+            var b = new Border();
+            b.Background = Brushes.Transparent;
+            if (!double.IsNaN(w)) b.Width = w;
+            if (!double.IsNaN(h)) b.Height = h;
+            b.HorizontalAlignment = ha;
+            b.VerticalAlignment = va;
+            b.Cursor = cursor;
+            b.Tag = edge;
+            b.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                e.Handled = true;
+                Border grip = s as Border;
+                if (grip != null) BeginResize(grip, (int)grip.Tag, e);
+            };
+            host.Children.Add(b);
+        }
+
+        private void BeginResize(Border grip, int edge, MouseButtonEventArgs e)
+        {
+            grip.CaptureMouse();
+            Point start = ScreenPoint(e);
+            double l = _win.Left, t = _win.Top, wd = _win.Width, ht = _win.Height;
+            double minW = _win.MinWidth, minH = _win.MinHeight;
+
+            MouseEventHandler move = null;
+            MouseButtonEventHandler up = null;
+
+            move = delegate(object s2, MouseEventArgs e2)
+            {
+                if (e2.LeftButton != MouseButtonState.Pressed) return;
+                Point p = ScreenPoint(e2);
+                double dx = p.X - start.X;
+                double dy = p.Y - start.Y;
+
+                double nl = l, nt = t, nw = wd, nh = ht;
+                if ((edge & 1) != 0)
+                {
+                    nl = l + dx; nw = wd - dx;
+                    if (nw < minW) { nl = l + wd - minW; nw = minW; }
+                }
+                if ((edge & 2) != 0)
+                {
+                    nw = wd + dx;
+                    if (nw < minW) nw = minW;
+                }
+                if ((edge & 4) != 0)
+                {
+                    nt = t + dy; nh = ht - dy;
+                    if (nh < minH) { nt = t + ht - minH; nh = minH; }
+                }
+                if ((edge & 8) != 0)
+                {
+                    nh = ht + dy;
+                    if (nh < minH) nh = minH;
+                }
+
+                if (nl < SystemParameters.VirtualScreenLeft) nl = SystemParameters.VirtualScreenLeft;
+                if (nt < SystemParameters.VirtualScreenTop) nt = SystemParameters.VirtualScreenTop;
+
+                _win.Left = nl;
+                _win.Top = nt;
+                _win.Width = nw;
+                _win.Height = nh;
+            };
+            up = delegate(object s2, MouseButtonEventArgs e2)
+            {
+                try { grip.ReleaseMouseCapture(); } catch { }
+                grip.MouseMove -= move;
+                grip.MouseLeftButtonUp -= up;
+            };
+            grip.MouseMove += move;
+            grip.MouseLeftButtonUp += up;
+        }
         private void ApplyShellClip()
         {
             var shell = Find<Border>("shellRoot");
@@ -241,15 +419,7 @@ namespace ZhubHub
                 if (_win.WindowState == WindowState.Minimized) MinimizeToTray();
             };
 
-            Grid drag = Find<Grid>("dragArea");
-            if (drag != null)
-            {
-                drag.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
-                {
-                    if (e.ClickCount == 2) return;
-                    try { _win.DragMove(); } catch { }
-                };
-            }
+            // 窗口拖动改由 InstallWindowDrag 统一处理（任意空白处按住即可拖）
 
             for (int i = 0; i < 5; i++)
             {
@@ -492,7 +662,7 @@ namespace ZhubHub
         private void RefreshOverviewEqSub()
         {
             TextBlock eqSub = Find<TextBlock>("txtEqSub");
-            if (eqSub != null) eqSub.Text = "10 段 · " + _settings.EqPreset;
+            if (eqSub != null) eqSub.Text = "10 段 · " + _settings.EqPreset + (_eqOn ? "" : " · 已关闭");
         }
 
         private void BuildOverviewEq()
@@ -970,13 +1140,19 @@ namespace ZhubHub
             _eqValue = page.FindName("eqValue") as TextBlock;
             _eqState = page.FindName("eqState") as TextBlock;
             var presets = page.FindName("eqPresets") as StackPanel;
-            var reset = page.FindName("btnEqReset") as Border;
             var nameBox = page.FindName("eqCustomName") as TextBox;
             var save = page.FindName("btnEqSave") as Border;
+            _eqMyPresets = page.FindName("eqMyPresets") as StackPanel;
+            _eqMyEmpty = page.FindName("eqMyEmpty") as TextBlock;
+            _eqOnSwitch = page.FindName("eqOnSwitch") as Border;
+            _eqOnDot = page.FindName("eqOnDot") as Ellipse;
+            _eqOnText = page.FindName("eqOnText") as TextBlock;
 
             _gains = _fx != null && _fx.Bound ? _fx.ReadEq() : _settings.GetEq();
+            _eqOn = _fx != null && _fx.Bound ? _fx.ReadEqOn() : _settings.EqOn;
+            _settings.EqOn = _eqOn;
             _eqActive = EqOfficial.IndexOf(_settings.EqPreset);
-            if (_eqActive < 0 && _settings.EqPreset == _settings.EqCustomName) _eqActive = -2;
+            if (_eqActive < 0 && _settings.HasCustom(_settings.EqPreset)) _eqActive = -2;
             int live = EqOfficial.Match(_gains);
             if (live >= 0)
             {
@@ -993,6 +1169,13 @@ namespace ZhubHub
 
             if (nameBox != null) nameBox.Text = _settings.EqCustomName;
             if (presets != null) BuildEqPresets(presets);
+            BuildEqCustomList();
+            UpdateEqOnUi();
+
+            if (_eqOnSwitch != null)
+            {
+                _eqOnSwitch.MouseLeftButtonUp += delegate { ToggleEqOn(); };
+            }
 
             if (save != null && nameBox != null)
             {
@@ -1000,31 +1183,22 @@ namespace ZhubHub
                 {
                     string n = (nameBox.Text ?? "").Trim();
                     if (n.Length == 0) n = "我的曲线";
+                    _settings.SaveCustom(n, _gains);
                     _settings.EqCustomName = n;
-                    _settings.SetEqCustom(_gains);
                     _settings.EqPreset = n;
                     _settings.Save();
                     _eqActive = -2;
+                    BuildEqCustomList();
                     UpdateEqChipStyles();
                     if (_eqValue != null) _eqValue.Text = n;
                     if (_eqState != null) _eqState.Text = "已保存自定义曲线「" + n + "」";
                 };
             }
 
-            if (reset != null)
-            {
-                reset.MouseLeftButtonUp += delegate
-                {
-                    // 3A通用并不是全零曲线，恢复默认预设而不是硬清零
-                    ApplyEqPreset(0);
-                    if (_eqState != null) _eqState.Text = "已恢复「" + EqOfficial.Names[0] + "」";
-                };
-            }
-
             if (_eqValue != null)
             {
                 if (_eqActive >= 0) _eqValue.Text = EqOfficial.Names[_eqActive];
-                else if (_eqActive == -2) _eqValue.Text = _settings.EqCustomName;
+                else if (_eqActive == -2) _eqValue.Text = _settings.EqPreset;
                 else _eqValue.Text = "自定义曲线";
             }
 
@@ -1078,29 +1252,6 @@ namespace ZhubHub
             }
             host.Children.Add(grid);
 
-            var custom = new Border();
-            custom.CornerRadius = new CornerRadius(9);
-            custom.Padding = new Thickness(10, 9, 10, 9);
-            custom.Margin = new Thickness(0, 2, 0, 0);
-            custom.Cursor = Cursors.Hand;
-            custom.Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF8, 0xFA));
-
-            var csp = new StackPanel();
-            var ct = new TextBlock();
-            ct.Text = "自定义 · " + _settings.EqCustomName;
-            ct.FontSize = 12;
-            ct.TextTrimming = TextTrimming.CharacterEllipsis;
-            var csub = new TextBlock();
-            csub.Text = "载入已保存的曲线";
-            csub.FontSize = 9.5;
-            csub.Margin = new Thickness(0, 3, 0, 0);
-            csp.Children.Add(ct);
-            csp.Children.Add(csub);
-            custom.Child = csp;
-            custom.MouseLeftButtonUp += delegate { LoadEqCustom(); };
-            host.Children.Add(custom);
-
-            _eqCustomChip = custom;
             UpdateEqChipStyles();
         }
 
@@ -1124,27 +1275,133 @@ namespace ZhubHub
                     sub.Foreground = new SolidColorBrush(active ? Color.FromRgb(0xB0, 0x60, 0x5A) : CFaint);
             }
 
-            if (_eqCustomChip != null)
+            RefreshEqCustomStyles();
+        }
+
+        // 自定义曲线列表：点选载入，右侧「改名 / 删除」
+        private void BuildEqCustomList()
+        {
+            if (_eqMyPresets == null) return;
+            _eqMyPresets.Children.Clear();
+
+            string[] names = _settings.CustomNames();
+            if (_eqMyEmpty != null)
+                _eqMyEmpty.Visibility = names.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            foreach (string name in names)
             {
-                bool active = _eqActive == -2;
-                _eqCustomChip.Background = new SolidColorBrush(active ? CAccentSoft : Color.FromRgb(0xF7, 0xF8, 0xFA));
-                var sp = _eqCustomChip.Child as StackPanel;
-                if (sp != null && sp.Children.Count >= 2)
+                string n = name;
+                var row = new Border();
+                row.CornerRadius = new CornerRadius(9);
+                row.Padding = new Thickness(10, 8, 8, 8);
+                row.Margin = new Thickness(0, 6, 0, 0);
+                row.Cursor = Cursors.Hand;
+                row.Tag = n;
+
+                var g = new Grid();
+                g.ColumnDefinitions.Add(new ColumnDefinition());
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var title = new TextBlock();
+                title.Text = n;
+                title.FontSize = 12;
+                title.TextTrimming = TextTrimming.CharacterEllipsis;
+                title.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(title, 0);
+                g.Children.Add(title);
+
+                TextBlock rename = SmallAction("改名");
+                Grid.SetColumn(rename, 1);
+                rename.Margin = new Thickness(6, 0, 8, 0);
+                rename.MouseLeftButtonUp += delegate(object s2, MouseButtonEventArgs e2)
                 {
-                    var t = sp.Children[0] as TextBlock;
-                    var sub = sp.Children[1] as TextBlock;
-                    t.Text = "自定义 · " + _settings.EqCustomName;
-                    if (t != null)
+                    e2.Handled = true;
+                    string now = n;
+                    string input = PromptText("重命名曲线", "给这条曲线起个新名字", n);
+                    if (input == null) return;
+                    input = input.Trim();
+                    if (input.Length == 0 || input == now) return;
+                    if (_settings.HasCustom(input))
                     {
-                        t.Foreground = new SolidColorBrush(active ? CAccent : CFg);
-                        t.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+                        if (_eqState != null) _eqState.Text = "已有同名曲线「" + input + "」";
+                        return;
                     }
-                    if (sub != null)
-                        sub.Foreground = new SolidColorBrush(active ? Color.FromRgb(0xB0, 0x60, 0x5A) : CFaint);
+                    _settings.RenameCustom(now, input);
+                    _settings.Save();
+                    BuildEqCustomList();
+                    if (_eqActive == -2 && _eqValue != null) _eqValue.Text = input;
+                    if (_eqState != null) _eqState.Text = "已重命名为「" + input + "」";
+                };
+                g.Children.Add(rename);
+
+                TextBlock del = SmallAction("删除");
+                Grid.SetColumn(del, 2);
+                del.MouseLeftButtonUp += delegate(object s2, MouseButtonEventArgs e2)
+                {
+                    e2.Handled = true;
+                    string target = n;
+                    bool wasActive = _eqActive == -2 && _settings.EqPreset == target;
+                    _settings.RemoveCustom(target);
+                    _settings.Save();
+                    if (wasActive)
+                    {
+                        _eqActive = -1;
+                        ApplyEqPreset(0);
+                        if (_eqState != null) _eqState.Text = "已删除「" + target + "」，回到「" + EqOfficial.Names[0] + "」";
+                    }
+                    else
+                    {
+                        BuildEqCustomList();
+                        if (_eqState != null) _eqState.Text = "已删除「" + target + "」";
+                    }
+                };
+                g.Children.Add(del);
+
+                row.Child = g;
+                row.MouseLeftButtonUp += delegate(object s2, MouseButtonEventArgs e2)
+                {
+                    Border bb = s2 as Border;
+                    if (bb != null) LoadEqCustom((string)bb.Tag);
+                };
+                _eqMyPresets.Children.Add(row);
+            }
+
+            RefreshEqCustomStyles();
+        }
+
+        private static TextBlock SmallAction(string text)
+        {
+            var t = new TextBlock();
+            t.Text = text;
+            t.FontSize = 10.5;
+            t.Foreground = new SolidColorBrush(CCustom);
+            t.Cursor = Cursors.Hand;
+            t.VerticalAlignment = VerticalAlignment.Center;
+            return t;
+        }
+
+        private static readonly Color CCustom = Color.FromRgb(0xC3, 0x3B, 0x2E);
+
+        private void RefreshEqCustomStyles()
+        {
+            if (_eqMyPresets == null) return;
+            foreach (UIElement el in _eqMyPresets.Children)
+            {
+                Border row = el as Border;
+                if (row == null) continue;
+                bool active = _eqActive == -2 && _settings.EqPreset == (string)row.Tag;
+                row.Background = new SolidColorBrush(active ? CAccentSoft : Color.FromRgb(0xF7, 0xF8, 0xFA));
+                var g = row.Child as Grid;
+                if (g == null || g.Children.Count == 0) continue;
+                var t = g.Children[0] as TextBlock;
+                if (t != null)
+                {
+                    t.Foreground = new SolidColorBrush(active ? CAccent : CFg);
+                    t.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
                 }
             }
         }
-
         private void ApplyEqCurve(double[] gains, string label)
         {
             _gains = gains;
@@ -1160,6 +1417,8 @@ namespace ZhubHub
             bool bound = _fx != null && _fx.Bound;
             string err = null;
             bool ok = bound && _fx.WriteEqFull(_gains, EqOfficial.Freqs, qs, types, out err);
+            // 开关关着的时候写曲线不打扰：写完再把总开关按回去
+            if (ok && !_eqOn) ok = _fx.SetEqOn(false, out err);
 
             if (_eqState != null)
             {
@@ -1181,13 +1440,49 @@ namespace ZhubHub
             ApplyEqCurve(EqOfficial.GetAt(index), EqOfficial.Names[index]);
         }
 
-        private void LoadEqCustom()
+        private void LoadEqCustom(string name)
         {
-            double[] g = _settings.GetEqCustom();
+            if (string.IsNullOrEmpty(name) || !_settings.HasCustom(name)) return;
+            double[] g = _settings.GetCustomGains(name);
             _eqActive = -2;
-            _settings.EqPreset = _settings.EqCustomName;
+            _settings.EqPreset = name;
+            _settings.EqCustomName = name;
+            _settings.Save();
             UpdateEqChipStyles();
-            ApplyEqCurve(g, _settings.EqCustomName);
+            ApplyEqCurve(g, name);
+        }
+
+        // 均衡器总开关：写驱动 pid 0，界面同步状态
+        private void ToggleEqOn()
+        {
+            _eqOn = !_eqOn;
+            _settings.EqOn = _eqOn;
+            _settings.Save();
+
+            string err = null;
+            bool ok = _fx != null && _fx.Bound && _fx.SetEqOn(_eqOn, out err);
+            UpdateEqOnUi();
+            RefreshOverviewEqSub();
+            if (_eqState != null)
+            {
+                if (_fx == null || !_fx.Bound) _eqState.Text = _eqOn ? "已开启 · 音效通道未绑定" : "已关闭";
+                else if (ok) _eqState.Text = _eqOn ? "均衡器已开启" : "均衡器已关闭，耳机不做均衡处理";
+                else _eqState.Text = err == "需要管理员权限" ? "需要管理员权限才能切换" : ("切换失败：" + err);
+            }
+        }
+
+        private void UpdateEqOnUi()
+        {
+            if (_eqOnSwitch == null) return;
+            _eqOnSwitch.Background = new SolidColorBrush(_eqOn ? Color.FromRgb(0xFB, 0xE9, 0xE6) : Color.FromRgb(0xF2, 0xF3, 0xF5));
+            if (_eqOnDot != null) _eqOnDot.Fill = new SolidColorBrush(_eqOn ? CAccent : Color.FromRgb(0x9A, 0xA1, 0xA8));
+            if (_eqOnText != null)
+            {
+                _eqOnText.Text = _eqOn ? "均衡器已开启" : "均衡器已关闭";
+                _eqOnText.Foreground = new SolidColorBrush(_eqOn ? CAccent : Color.FromRgb(0x6B, 0x73, 0x7A));
+            }
+            if (_eqBands != null) _eqBands.Opacity = _eqOn ? 1 : 0.42;
+            if (_eqFreqs != null) _eqFreqs.Opacity = _eqOn ? 1 : 0.42;
         }
 
         private void CommitEq()
@@ -1281,8 +1576,9 @@ namespace ZhubHub
                 if (_eqFreqs != null)
                 {
                     var f = new TextBlock();
-                    f.Text = EqOfficial.Labels[i];
+                    f.Text = EqOfficial.Labels[i].Replace(" Hz", "").Replace(" KHz", "k");
                     f.FontSize = 9.5;
+                    f.TextTrimming = TextTrimming.CharacterEllipsis;
                     f.TextAlignment = TextAlignment.Center;
                     f.Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0x91, 0x99));
                     _eqFreqs.Children.Add(f);
@@ -1912,6 +2208,99 @@ namespace ZhubHub
             return s;
         }
 
+        // 通用文字输入弹窗（重命名曲线等），取消返回 null
+        private string PromptText(string title, string sub, string value)
+        {
+            string result = null;
+
+            var dlg = new Window();
+            dlg.WindowStyle = WindowStyle.None;
+            dlg.AllowsTransparency = true;
+            dlg.Background = Brushes.Transparent;
+            dlg.ShowInTaskbar = false;
+            dlg.ResizeMode = ResizeMode.NoResize;
+            dlg.SizeToContent = SizeToContent.WidthAndHeight;
+            dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            dlg.Opacity = 0;
+            if (_win.IsVisible) dlg.Owner = _win;
+
+            var card = new Border();
+            card.Width = 400;
+            card.Margin = new Thickness(18);
+            card.Background = Brushes.White;
+            card.CornerRadius = new CornerRadius(16);
+            card.BorderThickness = new Thickness(1);
+            card.BorderBrush = new SolidColorBrush(Color.FromRgb(0xEC, 0xEE, 0xF1));
+            card.Padding = new Thickness(22, 20, 22, 16);
+
+            var shadow = new System.Windows.Media.Effects.DropShadowEffect();
+            shadow.BlurRadius = 30;
+            shadow.ShadowDepth = 10;
+            shadow.Direction = 270;
+            shadow.Opacity = 0.24;
+            shadow.Color = Colors.Black;
+
+            var sp = new StackPanel();
+
+            var t = new TextBlock();
+            t.Text = title;
+            t.FontSize = 15.5;
+            t.FontWeight = FontWeights.SemiBold;
+            t.Foreground = new SolidColorBrush(CFg);
+            sp.Children.Add(t);
+
+            var s = new TextBlock();
+            s.Text = sub;
+            s.FontSize = 11;
+            s.Foreground = new SolidColorBrush(CFaint);
+            s.Margin = new Thickness(0, 6, 0, 12);
+            sp.Children.Add(s);
+
+            var box = new Border();
+            box.Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF8, 0xFA));
+            box.CornerRadius = new CornerRadius(9);
+            box.Padding = new Thickness(10, 0, 10, 0);
+            box.Height = 38;
+            var input = new TextBox();
+            input.Text = value ?? "";
+            input.BorderThickness = new Thickness(0);
+            input.Background = Brushes.Transparent;
+            input.FontSize = 12.5;
+            input.Foreground = new SolidColorBrush(CFg);
+            input.VerticalContentAlignment = VerticalAlignment.Center;
+            box.Child = input;
+            sp.Children.Add(box);
+
+            var row = new StackPanel();
+            row.Orientation = Orientation.Horizontal;
+            row.HorizontalAlignment = HorizontalAlignment.Right;
+            row.Margin = new Thickness(0, 16, 0, 0);
+
+            Border cancel = DialogOption("", "取消", "不修改", false);
+            cancel.MinWidth = 88;
+            cancel.Margin = new Thickness(0, 0, 8, 0);
+            row.Children.Add(cancel);
+
+            Border okBtn = DialogOption("", "确定", "保存这个名字", true);
+            okBtn.MinWidth = 96;
+            row.Children.Add(okBtn);
+
+            sp.Children.Add(row);
+            card.Child = sp;
+            AttachCard(dlg, card, shadow);
+
+            cancel.MouseLeftButtonUp += delegate { dlg.Close(); };
+            okBtn.MouseLeftButtonUp += delegate { result = input.Text; dlg.Close(); };
+            input.KeyDown += delegate(object s2, KeyEventArgs e2)
+            {
+                if (e2.Key == Key.Enter) { result = input.Text; dlg.Close(); }
+                else if (e2.Key == Key.Escape) dlg.Close();
+            };
+
+            dlg.Loaded += delegate { dlg.Opacity = 1; SnapToPixels(dlg); input.Focus(); input.SelectAll(); };
+            dlg.ShowDialog();
+            return result;
+        }
         private void ShowUpdateDialog(AppUpdate.Release r)
         {
             Version cur = Assembly.GetExecutingAssembly().GetName().Version;

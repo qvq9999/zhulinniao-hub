@@ -230,8 +230,21 @@ namespace ZhubHub
             return eq;
         }
 
-        public bool WriteEq(double[] gains, out string error)
+        /// <summary>EQ 总开关（pid 0）。读不到时按开启处理。</summary>
+        public bool ReadEqOn()
         {
+            Dictionary<string, int> all = ReadAll();
+            int v;
+            if (!all.TryGetValue(FxKeys.Key(FxKeys.EQ, 0), out v)) return true;
+            return v != 0;
+        }
+
+        public bool SetEqOn(bool on, out string error)
+        {
+            return Write(FxKeys.Key(FxKeys.EQ, 0), on ? 1 : 0, out error);
+        }
+
+        public bool WriteEq(double[] gains, out string error)        {
             error = null;
             bool any = false;
             for (int i = 0; i < 10 && i < gains.Length; i++) if (Math.Abs(gains[i]) > 0.01) any = true;

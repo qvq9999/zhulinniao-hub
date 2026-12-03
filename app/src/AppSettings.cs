@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -20,6 +21,9 @@ namespace ZhubHub
         public string EqPreset = "3A通用";
         public string EqCustomName = "我的曲线";
         public string EqCustomGains = "0,0,0,0,0,0,0,0,0,0";
+        public bool EqOn = true;
+        // 用户保存的多条自定义曲线：Name → 10 段增益字符串
+        public List<KeyValuePair<string, string>> EqCustoms = new List<KeyValuePair<string, string>>();
 
         public static string SettingsPath { get { return FilePath; } }
 
@@ -43,6 +47,18 @@ namespace ZhubHub
                     else if (k == "eqpreset") s.EqPreset = v;
                     else if (k == "eqcustomname") s.EqCustomName = v;
                     else if (k == "eqcustom") s.EqCustomGains = v;
+                    else if (k == "eqon") s.EqOn = v != "0";
+                    else if (k.StartsWith("myeq."))
+                    {
+                        int bar = v.IndexOf('\t');
+                        if (bar > 0)
+                            s.EqCustoms.Add(new KeyValuePair<string, string>(v.Substring(0, bar), v.Substring(bar + 1)));
+                    }
+                }
+                // 老版本只存了一条自定义曲线，迁移成列表
+                if (s.EqCustoms.Count == 0 && s.EqCustomGains != "0,0,0,0,0,0,0,0,0,0")
+                {
+                    s.EqCustoms.Add(new KeyValuePair<string, string>(s.EqCustomName, s.EqCustomGains));
                 }
             }
             catch
@@ -65,6 +81,11 @@ namespace ZhubHub
                 sb.AppendLine("eqpreset=" + EqPreset);
                 sb.AppendLine("eqcustomname=" + EqCustomName);
                 sb.AppendLine("eqcustom=" + EqCustomGains);
+                sb.AppendLine("eqon=" + (EqOn ? "1" : "0"));
+                for (int i = 0; i < EqCustoms.Count; i++)
+                {
+                    sb.AppendLine("myeq." + i + "=" + EqCustoms[i].Key + "\t" + EqCustoms[i].Value);
+                }
                 File.WriteAllText(FilePath, sb.ToString(), new UTF8Encoding(false));
             }
             catch
@@ -131,6 +152,73 @@ namespace ZhubHub
         public void SetEqCustom(double[] gains)
         {
             EqCustomGains = JoinGains(gains);
+        }
+
+        // ---------- 多条自定义曲线 ----------
+        public string[] CustomNames()
+        {
+            var names = new List<string>();
+            foreach (var kv in EqCustoms) names.Add(kv.Key);
+            return names.ToArray();
+        }
+
+        public bool HasCustom(string name)
+        {
+            foreach (var kv in EqCustoms) if (kv.Key == name) return true;
+            return false;
+        }
+
+        public double[] GetCustomGains(string name)
+        {
+            foreach (var kv in EqCustoms) if (kv.Key == name) return ParseGains(kv.Value);
+            return ParseGains(EqCustomGains);
+        }
+
+        public void SaveCustom(string name, double[] gains)
+        {
+            string g = JoinGains(gains);
+            for (int i = 0; i < EqCustoms.Count; i++)
+            {
+                if (EqCustoms[i].Key == name)
+                {
+                    EqCustoms[i] = new KeyValuePair<string, string>(name, g);
+                    SyncLegacy(name, g);
+                    return;
+                }
+            }
+            EqCustoms.Add(new KeyValuePair<string, string>(name, g));
+            SyncLegacy(name, g);
+        }
+
+        public void RenameCustom(string oldName, string newName)
+        {
+            for (int i = 0; i < EqCustoms.Count; i++)
+            {
+                if (EqCustoms[i].Key != oldName) continue;
+                EqCustoms[i] = new KeyValuePair<string, string>(newName, EqCustoms[i].Value);
+                if (EqCustomName == oldName) EqCustomName = newName;
+                if (EqPreset == oldName) EqPreset = newName;
+                SyncLegacy(newName, EqCustoms[i].Value);
+                return;
+            }
+        }
+
+        public void RemoveCustom(string name)
+        {
+            for (int i = 0; i < EqCustoms.Count; i++)
+            {
+                if (EqCustoms[i].Key != name) continue;
+                EqCustoms.RemoveAt(i);
+                break;
+            }
+            if (EqPreset == name) EqPreset = "3A通用";
+            if (EqCustomName == name) EqCustomName = "我的曲线";
+        }
+
+        private void SyncLegacy(string name, string gains)
+        {
+            EqCustomName = name;
+            EqCustomGains = gains;
         }
 
         private static double[] ParseGains(string text)

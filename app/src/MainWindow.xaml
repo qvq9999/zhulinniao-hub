@@ -1,7 +1,7 @@
 ﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="竹林鸟朱雀 Hub" Width="1200" Height="780" MinWidth="1060" MinHeight="700"
+        Title="竹林鸟朱雀 Hub" Width="1200" Height="780" MinWidth="980" MinHeight="660"
         WindowStartupLocation="CenterScreen" Background="Transparent"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="True"
         AllowsTransparency="True"

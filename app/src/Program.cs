@@ -38,6 +38,18 @@ namespace ZhubHub
                     RepairEngine.RunChild(args[i + 1], args[i + 2]);
                     return;
                 }
+                if (args[i] == "--repaircheck" && i + 1 < args.Length)
+                {
+                    // 原生快速检测（安装器用，替代 powershell）：绑定+活动端点就绪则写标记并 exit 0
+                    bool ready = FxStore.HasRealBinding() && RepairEngine.ActiveEndpointReady();
+                    if (ready) { try { System.IO.File.WriteAllText(args[i + 1], "ok"); } catch { } }
+                    Environment.Exit(ready ? 0 : 1);
+                }
+                if (args[i] == "--repair" && i + 2 < args.Length)
+                {
+                    RepairEngine.RunChild(args[i + 1], args[i + 2]);
+                    return;
+                }
             }
 
             int page = 0;

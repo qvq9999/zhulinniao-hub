@@ -7,7 +7,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !define APPNAME   "竹林鸟朱雀 Hub"
-!define APPVER    "1.7.5"
+!define APPVER    "2.0.0"
 !define PUBLISHER "zhulinniao"
 !define REGKEY    "Software\ZhubHub"
 !define UNKEY     "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZhubHub"
@@ -19,11 +19,11 @@ InstallDir "$PROGRAMFILES64\ZhubHub"
 InstallDirRegKey HKLM "${REGKEY}" "InstallDir"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-SetCompressorDictSize 64
+SetCompressorDictSize 16
 CRCCheck on
 XPStyle on
 
-VIProductVersion "1.7.5.0"
+VIProductVersion "2.0.0.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "CompanyName" "${PUBLISHER}"
 VIAddVersionKey "FileDescription" "${APPNAME} 安装程序"
@@ -55,7 +55,8 @@ Section "主程序文件" SEC_APP
   nsExec::Exec 'taskkill /im ZhubHub.exe /f'
 
   SetOutPath "$INSTDIR"
-  SetOverwrite on
+  ; 仅覆盖有变化的文件：更新时 ~10MB 驱动不变则跳过重拷，显著加快安装
+  SetOverwrite ifdiff
   File /r "stage\*.*"
 
   WriteRegStr HKLM "${REGKEY}" "InstallDir" "$INSTDIR"
@@ -64,11 +65,12 @@ SectionEnd
 
 Section "音频驱动与音效组件" SEC_DRV
   ; 先检测音效通道是否已绑定：已就绪就跳过驱动安装，避免重启设备打断/静音其它程序的声音
+  ; 用主程序原生检测（--repaircheck），不再启动 powershell，显著加快安装
   Delete "$INSTDIR\apo-ready.flag"
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\repair-apo.ps1" -CheckOnly -Flag "$INSTDIR\apo-ready.flag"'
+  nsExec::ExecToLog '"$INSTDIR\app\bin\ZhubHub.exe" --repaircheck "$INSTDIR\apo-ready.flag"'
   IfFileExists "$INSTDIR\apo-ready.flag" drv_ready 0
     DetailPrint "首次安装音效组件，设备会短暂重启（约 10~60 秒）…"
-    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\repair-apo.ps1" -Drv "$INSTDIR\driver" -LogPath "$INSTDIR\driver-repair.log"'
+    nsExec::ExecToLog '"$INSTDIR\app\bin\ZhubHub.exe" --repair "$INSTDIR\driver" "$INSTDIR\driver-repair.log"'
     Goto drv_done
   drv_ready:
     DetailPrint "音效组件已就绪，跳过驱动安装（不重启设备，不影响其它程序声音）"

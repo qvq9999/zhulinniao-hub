@@ -88,40 +88,61 @@ namespace ZhubHub
         private static string Get(string url, string accept, int timeoutSec)
         {
             PrepareTls();
-            using (var wc = new WebClient())
-            {
-                wc.Encoding = Encoding.UTF8;
-                wc.Headers["User-Agent"] = "ZhubHub-Updater";
-                if (!string.IsNullOrEmpty(accept)) wc.Headers["Accept"] = accept;
-                return wc.DownloadString(url);
-            }
+            // 必须用 HttpWebRequest 显式设超时：WebClient.DownloadString 不受 timeoutSec 约束，
+            // 直连被墙时会长时间挂起，是更新/检查“卡住”的主因。
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "ZhubHub-Updater";
+            if (!string.IsNullOrEmpty(accept)) req.Accept = accept;
+            req.Timeout = timeoutSec * 1000;
+            req.ReadWriteTimeout = timeoutSec * 1000;
+            req.AllowAutoRedirect = true;
+            req.KeepAlive = false;
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                return sr.ReadToEnd();
         }
 
-        // 依次尝试：直连 -> 各镜像。镜像会缓存 releases/latest，必须加时间戳绕开旧缓存
+        // 直连与各镜像并发抢答，谁先成功用谁；单路超时短，避免串行等待累加成长时间卡顿
         private static string GetWithFallback(string url, string accept, out string source)
         {
-            string err = null;
             string bust = url + (url.IndexOf('?') >= 0 ? "&" : "?") + "nocache=" + DateTime.UtcNow.Ticks;
-            try
-            {
-                string s = Get(bust, accept, 15);
-                source = "直连";
-                return s;
-            }
-            catch (Exception ex) { err = ex.Message; }
-
+            var candidates = new List<KeyValuePair<string, string>>();
+            candidates.Add(new KeyValuePair<string, string>("直连", bust));
             foreach (string m in EffectiveMirrors())
+                candidates.Add(new KeyValuePair<string, string>(m, m + bust));
+
+            string result = null;
+            string src = null;
+            string err = null;
+            var gate = new object();
+            var done = new System.Threading.ManualResetEvent(false);
+            var threads = new List<System.Threading.Thread>();
+            foreach (var kv in candidates)
             {
-                try
+                var c = kv;
+                var th = new System.Threading.Thread(new System.Threading.ThreadStart(delegate
                 {
-                    string s = Get(m + bust, accept, 20);
-                    source = m;
-                    return s;
-                }
-                catch (Exception ex) { err = ex.Message; }
+                    try
+                    {
+                        string s = Get(c.Value, accept, c.Key == "直连" ? 5 : 8);
+                        lock (gate)
+                        {
+                            if (result == null) { result = s; src = c.Key; done.Set(); }
+                        }
+                    }
+                    catch (Exception ex) { lock (gate) { err = ex.Message; } }
+                }));
+                th.IsBackground = true;
+                threads.Add(th);
+                th.Start();
             }
-            source = null;
-            throw new Exception(err);
+            done.WaitOne(9000);
+            lock (gate)
+            {
+                if (result != null) { source = src; return result; }
+                source = null;
+                throw new Exception(err ?? "无法连接 GitHub");
+            }
         }
 
         public static Release Fetch()
@@ -271,7 +292,7 @@ namespace ZhubHub
                 threads.Add(th);
                 th.Start();
             }
-            foreach (var th in threads) th.Join(9000);
+            foreach (var th in threads) th.Join(4000);
 
             lock (gate)
             {

@@ -142,6 +142,11 @@ namespace ZhubHub
             return false;
         }
 
+        public static bool ActiveEndpointReady()
+        {
+            return TestActiveEndpoint();
+        }
+
         private static bool TestActiveEndpoint()
         {
             try

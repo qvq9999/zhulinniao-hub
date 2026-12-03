@@ -936,9 +936,61 @@ namespace ZhubHub
 
             if (list != null)
             {
+                _fxListHost = list;
+                _fxCountText = count;
+                _fxPageIndex = 1;
+                _fxPageRoot = page;
                 list.Children.Clear();
                 foreach (FxEffect fx in _effects) list.Children.Add(BuildFxRow(fx, bound, 1));
             }
+        }
+
+        // 音效页/麦克风页列表原地刷新：重建行内容但保持滚动位置，避免整页重载把页面弹回顶部
+        private StackPanel _fxListHost;
+        private TextBlock _fxCountText;
+        private FrameworkElement _fxPageRoot;
+        private int _fxPageIndex = 1;
+
+        private void RefreshFxRows()
+        {
+            if (_fxListHost == null) return;
+            var sc = FindScrollAncestor(_fxPageRoot);
+            double off = sc != null ? sc.VerticalOffset : 0;
+
+            bool bound = _fxPageIndex == 3
+                ? (_fxCap != null && _fxCap.Bound)
+                : _fxValues.Count > 0;
+            var src = _fxPageIndex == 3 ? _micEffects : _effects;
+
+            _fxListHost.Children.Clear();
+            foreach (FxEffect fx in src) _fxListHost.Children.Add(BuildFxRow(fx, bound, _fxPageIndex));
+
+            if (_fxCountText != null)
+            {
+                int on = 0;
+                foreach (FxEffect fx in src) if (fx.Enabled) on++;
+                _fxCountText.Text = bound ? (on + " / " + src.Count + " 已启用") : "未绑定";
+                if (_fxPageIndex == 3) _fxCountText.Text = bound ? (on + " / " + src.Count + " 已启用") : "未绑定";
+            }
+
+            if (sc != null && _fxPageRoot != null)
+            {
+                _fxPageRoot.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    try { _fxPageRoot.UpdateLayout(); sc.ScrollToVerticalOffset(off); } catch { }
+                }), System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+        }
+
+        private static ScrollViewer FindScrollAncestor(DependencyObject d)
+        {
+            while (d != null)
+            {
+                var sv = d as ScrollViewer;
+                if (sv != null) return sv;
+                d = System.Windows.Media.VisualTreeHelper.GetParent(d);
+            }
+            return null;
         }
 
         private Border BuildFxRow(FxEffect fx, bool bound, int pageIndex)
@@ -979,7 +1031,7 @@ namespace ZhubHub
                 fx.Enabled = !fx.Enabled;
                 bool ok = WriteFx(fx, fx.EnabledKey, fx.Enabled ? 1 : 0);
                 if (!ok) fx.Enabled = !fx.Enabled;
-                SelectNav(pageIndex);
+                RefreshFxRows();
             };
             Grid.SetColumn(toggle, 1);
             head.Children.Add(toggle);
@@ -1027,7 +1079,7 @@ namespace ZhubHub
                     if (!editable || !p.IsMode) return;
                     p.Value = idx;
                     WriteFx(fx, p.Key, idx);
-                    SelectNav(pageIndex);
+                    RefreshFxRows();
                 };
                 segs.Children.Add(seg);
             }
@@ -1936,6 +1988,10 @@ namespace ZhubHub
 
             if (fxList != null)
             {
+                _fxListHost = fxList;
+                _fxCountText = fxCount;
+                _fxPageIndex = 3;
+                _fxPageRoot = page;
                 fxList.Children.Clear();
                 foreach (FxEffect fx in _micEffects) fxList.Children.Add(BuildFxRow(fx, bound, 3));
             }

@@ -1767,7 +1767,6 @@ namespace ZhubHub
             shadow.Direction = 270;
             shadow.Opacity = 0.24;
             shadow.Color = Colors.Black;
-            card.Effect = shadow;
 
             var sp = new StackPanel();
 
@@ -1831,9 +1830,15 @@ namespace ZhubHub
             sp.Children.Add(later);
 
             card.Child = sp;
-            dlg.Content = card;
+            AttachCard(dlg, card, shadow);
             dlg.Show();
+            SnapToPixels(dlg);
             var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150));
+            fade.Completed += delegate
+            {
+                dlg.BeginAnimation(Window.OpacityProperty, null);
+                dlg.Opacity = 1;
+            };
             dlg.BeginAnimation(Window.OpacityProperty, fade);
 
             bNow.MouseLeftButtonUp += delegate
@@ -1988,6 +1993,46 @@ namespace ZhubHub
             return b;
         }
 
+        // 把窗口位置对齐到整数设备像素，避免透明窗口在半像素上渲染发虚
+        private static void SnapToPixels(Window w)
+        {
+            try
+            {
+                var src = PresentationSource.FromVisual(w);
+                double sx = 1, sy = 1;
+                if (src != null && src.CompositionTarget != null)
+                {
+                    Matrix m = src.CompositionTarget.TransformToDevice;
+                    sx = m.M11; sy = m.M22;
+                }
+                if (sx > 0) w.Left = Math.Round(w.Left * sx) / sx;
+                if (sy > 0) w.Top = Math.Round(w.Top * sy) / sy;
+            }
+            catch { }
+        }
+
+        // 弹窗卡片：阴影画在独立底层，避免 DropShadowEffect 把文字一起栅格化导致发虚
+        private static void AttachCard(Window dlg, Border card, System.Windows.Media.Effects.DropShadowEffect shadow)
+        {
+            TextOptions.SetTextFormattingMode(card, TextFormattingMode.Display);
+            TextOptions.SetTextRenderingMode(card, TextRenderingMode.Grayscale);
+            card.UseLayoutRounding = true;
+            card.SnapsToDevicePixels = true;
+
+            var back = new Border();
+            back.Width = card.Width;
+            back.Margin = card.Margin;
+            back.CornerRadius = card.CornerRadius;
+            back.Background = Brushes.White;
+            back.Effect = shadow;
+
+            var layer = new Grid();
+            layer.UseLayoutRounding = true;
+            layer.Children.Add(back);
+            layer.Children.Add(card);
+            dlg.Content = layer;
+        }
+
         private bool _dlgExit;
         private bool _dlgTray;
 
@@ -2019,7 +2064,6 @@ namespace ZhubHub
             shadow.Direction = 270;
             shadow.Opacity = 0.24;
             shadow.Color = Colors.Black;
-            card.Effect = shadow;
 
             var sp = new StackPanel();
 
@@ -2089,11 +2133,17 @@ namespace ZhubHub
             sp.Children.Add(cancel);
 
             card.Child = sp;
-            dlg.Content = card;
+            AttachCard(dlg, card, shadow);
 
             dlg.Loaded += delegate
             {
+                SnapToPixels(dlg);
                 var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(150)));
+                fade.Completed += delegate
+                {
+                    dlg.BeginAnimation(Window.OpacityProperty, null);
+                    dlg.Opacity = 1;
+                };
                 dlg.BeginAnimation(Window.OpacityProperty, fade);
             };
             dlg.Closed += delegate { SetBackdropBlur(false); };

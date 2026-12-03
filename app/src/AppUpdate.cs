@@ -54,13 +54,14 @@ namespace ZhubHub
             }
         }
 
-        // 依次尝试：直连 -> 各镜像
+        // 依次尝试：直连 -> 各镜像。镜像会缓存 releases/latest，必须加时间戳绕开旧缓存
         private static string GetWithFallback(string url, string accept, out string source)
         {
             string err = null;
+            string bust = url + (url.IndexOf('?') >= 0 ? "&" : "?") + "nocache=" + DateTime.UtcNow.Ticks;
             try
             {
-                string s = Get(url, accept, 15);
+                string s = Get(bust, accept, 15);
                 source = "直连";
                 return s;
             }
@@ -70,7 +71,7 @@ namespace ZhubHub
             {
                 try
                 {
-                    string s = Get(m + url, accept, 20);
+                    string s = Get(m + bust, accept, 20);
                     source = m;
                     return s;
                 }

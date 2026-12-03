@@ -1,4 +1,4 @@
-# 竹林鸟朱雀 Hub（zhulinniao-hub）
+﻿# 竹林鸟朱雀 Hub（zhulinniao-hub）
 
 竹林鸟朱雀 ZG3 / CM002X1 原版驱动面板（C-Media Xear 方案）的**现代化重构版**，只重做界面，功能的读写口径与原版 1:1 对齐。
 
@@ -13,7 +13,7 @@
 - **麦克风**：输入音量、降噪 / 回声消除开关。
 - **设置**：设备信息、开机自启动、关于（版本、设置文件路径、项目地址、检查更新）。
 - **托盘**：最小化收进托盘，单击托盘图标恢复窗口；重复启动 exe 只会唤起已运行的实例。
-- **在线更新**：读取 GitHub Releases 最新版本，发现新版本可直接下载安装包覆盖安装。
+- **在线更新**：每次启动自动检查新版本；更新时先在多个 GitHub 镜像间测速，用最快通道**后台静默下载**（关掉弹窗也继续，顶栏胶囊显示进度与速度），下好后再提示安装。
 
 ## 目录结构
 
@@ -48,7 +48,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup\build-setup.ps1
 
 ## 调试参数
 
-`ZhubHub.exe --page 0..4`（概览 / 音效 / 均衡器 / 麦克风 / 设置）、`--shot <png>`、`--exitdlg <png>`、`--traytest <txt>`、`--clicktest min|close <txt>`、`--selftest <txt>`。
+`ZhubHub.exe --page 0..4`（概览 / 音效 / 均衡器 / 麦克风 / 设置）、`--shot <png>`、`--exitdlg <png>`、`--traytest <txt>`、`--clicktest min|close <txt>`、`--selftest <txt>`、`--updatetest <txt>`、`--updatedl <txt>`、`--updshot <png>`、`--upddlshot <png>`。
 
 ## 说明
 

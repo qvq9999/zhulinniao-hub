@@ -103,6 +103,7 @@
               <TextBlock Text="打开程序目录" FontSize="12" Foreground="#181B1E"/>
             </Border>
           </StackPanel>
+          <TextBlock x:Name="setUpdateTip" Text="" FontSize="11" Foreground="#C33B2E" Margin="2,10,0,0" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
     </StackPanel>

@@ -111,6 +111,12 @@
                 <TextBlock x:Name="txtApo" Text="音效已生效" FontSize="11.5" Foreground="{StaticResource Green}" Margin="6,0,0,0"/>
               </StackPanel>
             </Border>
+            <Border x:Name="pillUpdate" Visibility="Collapsed" CornerRadius="14" Background="#FBE9E6" Padding="10,5" Margin="10,0,0,0" Cursor="Hand">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#C33B2E" VerticalAlignment="Center"/>
+                <TextBlock x:Name="txtUpdate" Text="可更新" FontSize="11.5" Foreground="#C33B2E" Margin="6,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Border>
             <Border CornerRadius="8" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="White" Padding="12,7" Margin="10,0,0,0" Cursor="Hand" x:Name="btnRepair">
               <TextBlock Text="修复音效" FontSize="12.5" Foreground="{StaticResource Fg}"/>
             </Border>

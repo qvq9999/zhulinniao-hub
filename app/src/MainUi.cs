@@ -34,6 +34,8 @@ namespace ZhubHub
         private System.Windows.Forms.NotifyIcon _tray;
 
         private Border _pillApo, _switchMute, _pageOverlay;
+        private Border _pillUpdate;
+        private TextBlock _txtUpdate, _btnCheckUpdateText, _setUpdateTip;
         private ContentControl _pageHost;
         private Ellipse _dotApo, _dotDevice, _volumeThumb, _switchMuteThumb;
         private TextBlock _txtApo, _txtDeviceName, _txtDeviceStatus, _txtVolume, _txtMuteSub,
@@ -94,6 +96,7 @@ namespace ZhubHub
             Wire();
             ApplyShellClip();
             Refresh();
+            StartUpdateWatch();
             if (initialPage > 0) SelectNav(initialPage);
             _win.Activated += delegate { Refresh(); };
             _win.Loaded += delegate { ApplyWindowIcon(); };
@@ -168,6 +171,12 @@ namespace ZhubHub
             }
 
             _pillApo = Find<Border>("pillApo");
+            _pillUpdate = Find<Border>("pillUpdate");
+            _txtUpdate = Find<TextBlock>("txtUpdate");
+            if (_pillUpdate != null)
+            {
+                _pillUpdate.MouseLeftButtonUp += delegate { OnUpdatePillClick(); };
+            }
             _dotApo = Find<Ellipse>("dotApo");
             _dotDevice = Find<Ellipse>("dotDevice");
             _txtApo = Find<TextBlock>("txtApo");
@@ -1604,7 +1613,13 @@ namespace ZhubHub
             };
 
             var check = page.FindName("btnCheckUpdate") as Border;
-            if (check != null) check.MouseLeftButtonUp += delegate { CheckUpdateAsync(); };
+            if (check != null)
+            {
+                check.MouseLeftButtonUp += delegate { CheckUpdateAsync(); };
+                _btnCheckUpdateText = check.Child as TextBlock;
+            }
+            _setUpdateTip = page.FindName("setUpdateTip") as TextBlock;
+            RefreshUpdateUi();
 
             if (ver != null) ver.Text = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
             if (path != null) path.Text = AppSettings.SettingsPath;
@@ -1668,9 +1683,55 @@ namespace ZhubHub
 
         // ================= 在线更新 =================
         private bool _updateBusy;
+        private readonly object _updLock = new object();
+        private AppUpdate.Release _updLatest;   // 发现的更高版本
+        private int _updPct = -1;               // -1 未下载 / 0..99 下载中 / 100 已就绪
+        private double _updKbps;                // 实时下载速度（KB/s）
+        private string _updFile;
+        private string _updError;
+        private string _updCheckedText;         // 手动检查后的静态提示
+
+        // 启动后自动检查一次（静默，失败不打扰）
+        private void StartUpdateWatch()
+        {
+            var tick = new DispatcherTimer();
+            tick.Interval = TimeSpan.FromMilliseconds(500);
+            tick.Tick += delegate { RefreshUpdateUi(); };
+            tick.Start();
+
+            var once = new DispatcherTimer();
+            once.Interval = TimeSpan.FromSeconds(4);
+            once.Tick += delegate { once.Stop(); AutoCheckUpdate(); };
+            once.Start();
+        }
+
+        private void AutoCheckUpdate()
+        {
+            lock (_updLock) { if (_updPct >= 0) return; }
+            var t = new Thread(new ThreadStart(delegate
+            {
+                AppUpdate.Release r = null;
+                try { r = AppUpdate.Fetch(); } catch { return; }
+                if (r == null || r.Version == null) return;
+                Version cur = Assembly.GetExecutingAssembly().GetName().Version;
+                if (r.Version > cur)
+                {
+                    lock (_updLock) { if (_updLatest == null) _updLatest = r; }
+                }
+            }));
+            t.IsBackground = true;
+            t.Start();
+        }
 
         private void CheckUpdateAsync()
         {
+            // 已下好在等安装：直接装
+            int pct;
+            string file;
+            lock (_updLock) { pct = _updPct; file = _updFile; }
+            if (pct >= 100 && file != null) { LaunchInstaller(file); return; }
+            if (pct >= 0) return;   // 正在后台下载，按钮交给定时刷新
+
             if (_updateBusy) return;
             _updateBusy = true;
             var t = new Thread(new ThreadStart(delegate
@@ -1709,11 +1770,125 @@ namespace ZhubHub
             }
             if (r.Version <= cur)
             {
+                lock (_updLock) { _updCheckedText = "已是最新版本 v" + cur.ToString(3); }
+                RefreshUpdateUi();
                 MessageBox.Show("已是最新版本 v" + cur.ToString(3) + "。",
                     "检查更新", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
+            lock (_updLock) { _updLatest = r; _updCheckedText = null; }
+            RefreshUpdateUi();
             ShowUpdateDialog(r);
+        }
+
+        // 后台静默下载：关掉弹窗也继续，进度显示在顶栏与设置页
+        private void StartBackgroundDownload(AppUpdate.Release r)
+        {
+            lock (_updLock)
+            {
+                if (_updPct >= 0) return;
+                _updPct = 0; _updFile = null; _updError = null; _updLatest = r; _updKbps = 0;
+            }
+            var t = new Thread(new ThreadStart(delegate
+            {
+                try
+                {
+                    string f = AppUpdate.Download(r, delegate(int p, double kbps)
+                    {
+                        lock (_updLock)
+                        {
+                            if (p > _updPct) _updPct = p;
+                            if (kbps > 0) _updKbps = kbps;
+                        }
+                    });
+                    lock (_updLock) { _updFile = f; _updPct = 100; _updKbps = 0; }
+                }
+                catch (Exception ex)
+                {
+                    lock (_updLock) { _updPct = -1; _updKbps = 0; _updError = ex.Message; }
+                }
+            }));
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        private void LaunchInstaller(string file)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("启动安装程序失败：" + ex.Message, "安装更新",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            var timer = new DispatcherTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(900);
+            timer.Tick += delegate { timer.Stop(); ForceClose(); };
+            timer.Start();
+        }
+
+        private void OnUpdatePillClick()
+        {
+            int pct; string file; AppUpdate.Release r;
+            lock (_updLock) { pct = _updPct; file = _updFile; r = _updLatest; }
+            if (pct >= 100 && file != null) { LaunchInstaller(file); return; }
+            if (pct >= 0) return;
+            if (r != null) { ShowUpdateDialog(r); return; }
+        }
+
+        // 500ms 刷新一次顶栏与设置页状态（由 UI 线程调用）
+        private void RefreshUpdateUi()
+        {
+            if (_pillUpdate == null) return;
+            int pct; AppUpdate.Release r; string err; string staticText; double kbps;
+            lock (_updLock) { pct = _updPct; r = _updLatest; err = _updError; staticText = _updCheckedText; kbps = _updKbps; }
+
+            string ver = r != null && r.Version != null ? r.Version.ToString(3) : null;
+            string pill = null;
+            string tip = null;
+            string btn = "检查更新";
+
+            if (pct >= 100)
+            {
+                pill = "安装 v" + ver;
+                tip = "v" + ver + " 已下载完成，点这里立即安装";
+                btn = "安装更新";
+            }
+            else if (pct >= 0)
+            {
+                string spd = kbps >= 1 ? (kbps >= 1024 ? (kbps / 1024).ToString("0.0") + " MB/s" : Math.Round(kbps) + " KB/s") : "测速中";
+                pill = "下载 " + pct + "%";
+                tip = "正在后台下载 v" + ver + "（" + pct + "% · " + spd + "），已自动选择最快的镜像，关掉窗口也会继续";
+                btn = "下载中 " + pct + "%";
+            }
+            else if (r != null)
+            {
+                pill = "可更新 v" + ver;
+                tip = "发现新版本 v" + ver + "，点击更新";
+                btn = "更新到 v" + ver;
+            }
+            else if (err != null)
+            {
+                tip = "上次下载失败：" + err;
+            }
+            else if (staticText != null)
+            {
+                tip = staticText;
+            }
+
+            if (pill == null) _pillUpdate.Visibility = Visibility.Collapsed;
+            else { _txtUpdate.Text = pill; _pillUpdate.Visibility = Visibility.Visible; }
+
+            var btnText = _btnCheckUpdateText;
+            if (btnText != null) btnText.Text = btn;
+            if (_setUpdateTip != null)
+            {
+                _setUpdateTip.Text = tip == null ? "" : tip;
+                _setUpdateTip.Visibility = tip == null ? Visibility.Collapsed : Visibility.Visible;
+            }
         }
 
         private static string TrimNotes(string s)
@@ -1816,7 +1991,7 @@ namespace ZhubHub
             status.Visibility = Visibility.Collapsed;
             sp.Children.Add(status);
 
-            Border bNow = DialogOption("\uE896", "立即更新", "下载安装包并覆盖安装，装好后自动打开新版本", true);
+            Border bNow = DialogOption("\uE896", "后台下载", "关掉窗口也会继续下载，完成后在顶栏提示安装", true);
             sp.Children.Add(bNow);
 
             var later = new TextBlock();
@@ -1843,65 +2018,62 @@ namespace ZhubHub
 
             bNow.MouseLeftButtonUp += delegate
             {
-                if (_updateDownloading) return;
-                _updateDownloading = true;
+                // 关掉弹窗也能继续下载：进度转到顶栏与设置页
+                dlg.Close();
                 if (string.IsNullOrEmpty(r.ExeUrl) && string.IsNullOrEmpty(r.ExeAssetId))
                 {
-                    status.Text = "该版本没有附带安装包，正在打开下载页…";
-                    status.Visibility = Visibility.Visible;
                     try { Process.Start(r.PageUrl != null ? r.PageUrl : AppUpdate.RepoUrl + "/releases"); } catch { }
                     return;
                 }
-                bNow.Opacity = 0.6;
-                status.Visibility = Visibility.Visible;
-                status.Text = "正在下载安装包 0%";
-                var t = new Thread(new ThreadStart(delegate
-                {
-                    try
-                    {
-                        // 镜像优先、直连兜底，内部逐条尝试
-                        string file = AppUpdate.Download(r, delegate(int p)
-                        {
-                            dlg.Dispatcher.BeginInvoke(new Action(delegate
-                            {
-                                status.Text = p < 100 ? ("正在下载安装包 " + p + "%") : "下载完成，正在启动安装程序…";
-                            }));
-                        });
-                        dlg.Dispatcher.BeginInvoke(new Action(delegate
-                        {
-                            status.Text = "安装程序已启动，本窗口即将关闭…";
-                            try
-                            {
-                                Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
-                            }
-                            catch (Exception ex)
-                            {
-                                status.Text = "启动安装程序失败：" + ex.Message;
-                                _updateDownloading = false;
-                                return;
-                            }
-                            var timer = new DispatcherTimer();
-                            timer.Interval = TimeSpan.FromMilliseconds(900);
-                            timer.Tick += delegate { timer.Stop(); dlg.Close(); ForceClose(); };
-                            timer.Start();
-                        }));
-                    }
-                    catch (Exception ex)
-                    {
-                        dlg.Dispatcher.BeginInvoke(new Action(delegate
-                        {
-                            status.Text = "下载失败：" + ex.Message;
-                            bNow.Opacity = 1;
-                            _updateDownloading = false;
-                        }));
-                    }
-                }));
-                t.IsBackground = true;
-                t.Start();
+                StartBackgroundDownload(r);
             };
         }
 
-        private bool _updateDownloading;
+        // 自检：自动检查 -> 后台下载 -> 完成后截图
+        public void PreviewBackgroundUpdate(string path)
+        {
+            var wait = new DispatcherTimer();
+            wait.Interval = TimeSpan.FromSeconds(8);
+            wait.Tick += delegate
+            {
+                wait.Stop();
+                AppUpdate.Release r;
+                lock (_updLock) { r = _updLatest; }
+                if (r != null) StartBackgroundDownload(r);
+
+                var poll = new DispatcherTimer();
+                poll.Interval = TimeSpan.FromMilliseconds(500);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                poll.Tick += delegate
+                {
+                    int pct;
+                    lock (_updLock) { pct = _updPct; }
+                    if (pct >= 100 || sw.ElapsedMilliseconds > 180000)
+                    {
+                        poll.Stop();
+                        try { Shots.Capture((FrameworkElement)_win.Content, path); }
+                        catch { }
+                        ForceClose();
+                    }
+                };
+                poll.Start();
+            };
+            wait.Start();
+        }
+
+        public void PreviewAfterUpdateCheck(string path)
+        {
+            var t = new DispatcherTimer();
+            t.Interval = TimeSpan.FromSeconds(9);
+            t.Tick += delegate
+            {
+                t.Stop();
+                try { Shots.Capture((FrameworkElement)_win.Content, path); }
+                catch { }
+                ForceClose();
+            };
+            t.Start();
+        }
 
         private void SetBackdropBlur(bool on)
         {

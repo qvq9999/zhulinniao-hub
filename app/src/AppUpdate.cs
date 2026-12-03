@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -22,7 +22,8 @@ namespace ZhubHub
         {
             "https://gh-proxy.com/",
             "https://ghfast.top/",
-            "https://ghproxy.net/"
+            "https://ghproxy.net/",
+            "https://ghfile.geekertao.top/"
         };
 
         public class Release
@@ -32,6 +33,7 @@ namespace ZhubHub
             public string ExeUrl;       // github.com/.../releases/download/...（标准下载地址）
             public string ExeAssetId;   // 资产 id，用于 api 下载
             public string Notes;
+            public long Size;
             public Version Version;
             public string Source;       // 命中的通道，便于排查
         }
@@ -127,6 +129,9 @@ namespace ZhubHub
                 "\"url\"\\s*:\\s*\"(https://api\\.github\\.com/[^\"]+/releases/assets/(\\d+))\"[^}]*?\"name\"\\s*:\\s*\"([^\"]*\\.exe)\"");
             if (am.Success) r.ExeAssetId = am.Groups[2].Value;
 
+            Match sm = Regex.Match(json, "\"name\"\\s*:\\s*\"[^\"]*\\.exe\"[\\s\\S]{0,600}?\"size\"\\s*:\\s*(\\d+)");
+            if (sm.Success) { try { r.Size = long.Parse(sm.Groups[1].Value); } catch { } }
+
             string num = r.Tag.TrimStart('v', 'V');
             try { r.Version = new Version(num); } catch { r.Version = null; }
             return r;
@@ -160,8 +165,7 @@ namespace ZhubHub
             return s.Replace("\\r\\n", "\n").Replace("\\n", "\n").Replace("\\r", "\n")
                     .Replace("\\t", "  ").Replace("\\\"", "\"").Replace("\\\\", "\\");
         }
-
-        // 组合下载候选：镜像优先（国内更快、也不吃 API 配额），再直连
+        // 组合下载候选：直连资产接口（302 到 objects 域名，通常最快）→ 直连发布地址 → 各镜像
         private static List<string> BuildCandidates(Release r)
         {
             var list = new List<string>();
@@ -169,63 +173,230 @@ namespace ZhubHub
                 ? null
                 : "https://api.github.com/repos/" + Owner + "/" + Repo + "/releases/assets/" + r.ExeAssetId;
 
+            if (assetApi != null) list.Add(assetApi);
+            if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(r.ExeUrl);
             foreach (string m in Mirrors)
             {
                 if (assetApi != null) list.Add(m + assetApi);
                 if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(m + r.ExeUrl);
             }
-            if (assetApi != null) list.Add(assetApi);
-            if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(r.ExeUrl);
             return list;
         }
 
-        // 逐个候选尝试下载，回调 0..100；返回文件路径
-        public static string Download(Release r, Action<int> progress)
+        public class Channel
+        {
+            public string Url;
+            public string Label;
+            public double Kbps;
+        }
+
+        // 每条通道先并行取 256KB 样本测速，按实测速度排序（最长等 9 秒）
+        public static List<Channel> Probe(Release r)
         {
             var urls = BuildCandidates(r);
-            string err = null;
+            var list = new List<Channel>();
+            var threads = new List<System.Threading.Thread>();
+            var gate = new object();
+
             foreach (string url in urls)
             {
-                string file = DownloadOne(url, progress);
-                if (file != null) return file;
+                string u = url;
+                var th = new System.Threading.Thread(new System.Threading.ThreadStart(delegate
+                {
+                    double kbps = Measure(u);
+                    var ch = new Channel();
+                    ch.Url = u;
+                    ch.Kbps = kbps;
+                    ch.Label = LabelOf(u);
+                    lock (gate) { list.Add(ch); }
+                }));
+                th.IsBackground = true;
+                threads.Add(th);
+                th.Start();
+            }
+            foreach (var th in threads) th.Join(9000);
+
+            lock (gate)
+            {
+                list.Sort(delegate(Channel a, Channel b) { return b.Kbps.CompareTo(a.Kbps); });
+                return new List<Channel>(list);
+            }
+        }
+
+        private static string LabelOf(string u)
+        {
+            int i = u.IndexOf("//") + 2;
+            int j = u.IndexOf('/', i);
+            string host = j > i ? u.Substring(i, j - i) : "镜像";
+            if (host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
+                host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase)) return "GitHub 直连";
+            return host;
+        }
+
+        private static double Measure(string url)
+        {
+            try
+            {
+                PrepareTls();
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "ZhubHub-Updater";
+                req.Accept = "application/octet-stream";
+                req.Timeout = 6000;
+                req.ReadWriteTimeout = 6000;
+                req.AllowAutoRedirect = true;
+                req.KeepAlive = false;
+
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (Stream s = resp.GetResponseStream())
+                {
+                    byte[] buf = new byte[64 * 1024];
+                    long got = 0;
+                    while (got < 262144 && sw.ElapsedMilliseconds < 6000)
+                    {
+                        int n = s.Read(buf, 0, buf.Length);
+                        if (n <= 0) break;
+                        got += n;
+                    }
+                    if (got < 32 * 1024) return 0;
+                    return got / 1024.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.001);
+                }
+            }
+            catch { return 0; }
+        }
+
+        // 按测速结果依次尝试：第一轮沿用已下好的残片续传，第二轮清空残片重来
+        public static Action<string> Log;
+
+        public static string Download(Release r, Action<int, double> progress)
+        {
+            var ranked = Probe(r);
+            if (ranked.Count == 0) throw new Exception("没有可用的下载通道");
+
+            string err = null;
+            foreach (Channel ch in ranked)
+            {
+                try { return DownloadResume(ch.Url, r.Size, progress); }
+                catch (Exception ex)
+                {
+                    err = ch.Label + "：" + ex.Message;
+                    if (Log != null) Log("fail#1 " + err);
+                }
+            }
+
+            ResetPart();
+            foreach (Channel ch in ranked)
+            {
+                if (ch.Kbps <= 0) continue;
+                try { return DownloadResume(ch.Url, r.Size, progress); }
+                catch (Exception ex)
+                {
+                    err = ch.Label + "：" + ex.Message;
+                    if (Log != null) Log("fail#2 " + err);
+                }
             }
             throw new Exception(err ?? "所有下载通道都失败");
         }
 
-        private static string DownloadOne(string url, Action<int> progress)
+        private static string PartPath()
         {
-            PrepareTls();
             string dir = Path.Combine(Path.GetTempPath(), "ZhubHubUpdate");
+            Directory.CreateDirectory(dir);
+            return Path.Combine(dir, "ZhubHub-Setup.part");
+        }
+
+        public static void ResetPart()
+        {
             try
             {
-                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                string p = PartPath();
+                if (File.Exists(p)) File.Delete(p);
             }
             catch { }
-            Directory.CreateDirectory(dir);
-            string file = Path.Combine(dir, "ZhubHub-Setup.exe");
+        }
 
-            try
+        // 带断点续传的分块下载；4 秒内平均低于 20 KB/s 视为死链，交给下一条通道
+        private static string DownloadResume(string url, long expected, Action<int, double> progress)
+        {
+            PrepareTls();
+            string part = PartPath();
+            long have = File.Exists(part) ? new FileInfo(part).Length : 0;
+            if (expected > 0 && have > expected) { ResetPart(); have = 0; }
+
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "ZhubHub-Updater";
+            req.Accept = "application/octet-stream";
+            req.Timeout = 20000;
+            req.ReadWriteTimeout = 30000;
+            req.AllowAutoRedirect = true;
+            req.KeepAlive = false;
+            if (have > 0) req.AddRange(have);
+
+            long total = expected;
+            using (var resp = (HttpWebResponse)req.GetResponse())
             {
-                using (var wc = new WebClient())
+                if (resp.StatusCode == HttpStatusCode.PartialContent)
                 {
-                    wc.Headers["User-Agent"] = "ZhubHub-Updater";
-                    // 走资产 API 时必须声明 octet-stream，GitHub 才会 302 到真实文件
-                    wc.Headers["Accept"] = "application/octet-stream";
-                    wc.DownloadProgressChanged += delegate(object s, DownloadProgressChangedEventArgs e)
-                    {
-                        if (progress != null) progress(e.ProgressPercentage);
-                    };
-                    wc.DownloadFile(url, file);
+                    if (resp.ContentLength > 0) total = have + resp.ContentLength;
                 }
-                var fi = new FileInfo(file);
-                if (fi.Exists && fi.Length > 1024 * 100) return file;
-                return null;
+                else if (resp.StatusCode == HttpStatusCode.OK)
+                {
+                    have = 0;   // 对端不支持续传，只能从头写
+                    if (resp.ContentLength > 0) total = resp.ContentLength;
+                }
+                else
+                {
+                    throw new Exception("HTTP " + (int)resp.StatusCode);
+                }
+
+                using (var fs = new FileStream(part, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024))
+                using (Stream s = resp.GetResponseStream())
+                {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    long winBytes = 0;
+                    double kbps = 0;
+                    int lastPct = -1;
+                    var win = System.Diagnostics.Stopwatch.StartNew();
+
+                    while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        fs.Write(buf, 0, n);
+                        have += n;
+                        winBytes += n;
+
+                        if (win.ElapsedMilliseconds >= 1000)
+                        {
+                            kbps = winBytes / 1024.0 / win.Elapsed.TotalSeconds;
+                            winBytes = 0;
+                            win.Restart();
+                            if (kbps < 12 && have > 64 * 1024) throw new Exception("通道速度过低");
+                        }
+
+                        if (progress != null)
+                        {
+                            int pct = total > 0 ? (int)(have * 100 / total) : -1;
+                            if (pct != lastPct || win.ElapsedMilliseconds > 200)
+                            {
+                                lastPct = pct;
+                                if (pct > 99) pct = 99;
+                                progress(pct < 0 ? 0 : pct, kbps);
+                            }
+                        }
+                    }
+                    fs.Flush();
+                }
             }
-            catch
-            {
-                try { if (File.Exists(file)) File.Delete(file); } catch { }
-                return null;
-            }
+
+            long got = new FileInfo(part).Length;
+            if (got < 100 * 1024) throw new Exception("文件过小");
+            if (expected > 0 && got != expected) throw new Exception("大小不符 " + got + "/" + expected);
+
+            if (progress != null) progress(100, 0);
+            string final = Path.Combine(Path.GetDirectoryName(part), "ZhubHub-Setup.exe");
+            if (File.Exists(final)) File.Delete(final);
+            File.Move(part, final);
+            return final;
         }
 
         // 诊断入口：--updatetest <txt>
@@ -241,6 +412,7 @@ namespace ZhubHub
                 sb.AppendLine("tag = " + r.Tag);
                 sb.AppendLine("version = " + (r.Version == null ? "(none)" : r.Version.ToString()));
                 sb.AppendLine("exe = " + r.ExeUrl);
+                sb.AppendLine("size = " + r.Size);
                 sb.AppendLine("assetId = " + r.ExeAssetId);
                 sb.AppendLine("notes = " + (r.Notes == null ? "(none)" : r.Notes.Length + " chars"));
                 sb.AppendLine("candidates:");
@@ -261,7 +433,9 @@ namespace ZhubHub
             {
                 Release r = Fetch();
                 sb.AppendLine("tag = " + r.Tag + "  from " + r.Source);
-                string file = Download(r, delegate(int p) { });
+                foreach (Channel ch in Probe(r)) sb.AppendLine("probe " + Math.Round(ch.Kbps) + " KB/s  " + ch.Label + "  " + ch.Url);
+                Log = delegate(string m) { sb.AppendLine("  " + m); };
+                string file = Download(r, delegate(int p, double k) { });
                 var fi = new FileInfo(file);
                 sb.AppendLine("downloaded = " + fi.Length + " bytes");
             }

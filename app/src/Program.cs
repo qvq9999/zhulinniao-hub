@@ -41,19 +41,23 @@ namespace ZhubHub
             string clickOut = null;
             string dlgShot = null;
             string trayOut = null;
+            string updShot = null;
+            string updDlShot = null;
             for (int i = 0; i < args.Length - 1; i++)
             {
                 if (args[i] == "--page") int.TryParse(args[i + 1], out page);
                 if (args[i] == "--shot") shot = args[i + 1];
                 if (args[i] == "--exitdlg") dlgShot = args[i + 1];
                 if (args[i] == "--traytest") trayOut = args[i + 1];
+                if (args[i] == "--updshot") updShot = args[i + 1];
+                if (args[i] == "--upddlshot") updDlShot = args[i + 1];
                 if (args[i] == "--clicktest" && i + 2 < args.Length) { click = args[i + 1]; clickOut = args[i + 2]; }
             }
 
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;
 
-            if (shot == null && dlgShot == null && trayOut == null && click == null)
+            if (shot == null && dlgShot == null && trayOut == null && click == null && updShot == null && updDlShot == null)
             {
                 bool created;
                 _instanceMutex = new System.Threading.Mutex(true, "ZhubHub.SingleInstance", out created);
@@ -113,6 +117,26 @@ namespace ZhubHub
                 win.Loaded += delegate
                 {
                     win.Dispatcher.BeginInvoke(new Action(delegate { ui.PreviewExitDialog(dlgShot); }),
+                        DispatcherPriority.ContextIdle);
+                };
+            }
+
+            if (updDlShot != null)
+            {
+                string path2 = updDlShot;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate { ui.PreviewBackgroundUpdate(path2); }),
+                        DispatcherPriority.ContextIdle);
+                };
+            }
+
+            if (updShot != null)
+            {
+                string path = updShot;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate { ui.PreviewAfterUpdateCheck(path); }),
                         DispatcherPriority.ContextIdle);
                 };
             }

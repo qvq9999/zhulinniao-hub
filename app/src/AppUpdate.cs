@@ -315,6 +315,26 @@ namespace ZhubHub
             catch { }
         }
 
+        // 启动时清理更新残留：下载的安装包 / 续传残片都在 %TEMP%\ZhubHubUpdate。
+        // 安装完成后这里会留下 ZhubHub-Setup.exe，新版程序启动时把它清掉。
+        // 若安装器进程仍在运行（文件被占用）则跳过，下次启动再清。用户设置在 %APPDATA%，不在此目录，不受影响。
+        public static void CleanResidue()
+        {
+            try
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "ZhubHubUpdate");
+                if (!Directory.Exists(dir)) return;
+                foreach (string f in Directory.GetFiles(dir))
+                {
+                    try { File.Delete(f); }
+                    catch { }
+                }
+                try { if (Directory.GetFiles(dir).Length == 0) Directory.Delete(dir); }
+                catch { }
+            }
+            catch { }
+        }
+
         // 带断点续传的分块下载；4 秒内平均低于 20 KB/s 视为死链，交给下一条通道
         private static string DownloadResume(string url, long expected, Action<int, double> progress)
         {

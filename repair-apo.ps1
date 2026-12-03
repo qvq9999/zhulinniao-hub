@@ -4,13 +4,15 @@
 #        -Log  日志文件（默认：脚本同级 driver-repair.log）
 param(
     [string]$Drv = '',
-    [string]$LogPath = ''
+    [string]$LogPath = '',
+    [switch]$CheckOnly,
+    [string]$Flag = ''
 )
 
 $ErrorActionPreference = 'Continue'
 if (-not $Drv)     { $Drv     = Join-Path $PSScriptRoot 'driver' }
 if (-not $LogPath) { $LogPath = Join-Path $PSScriptRoot 'driver-repair.log' }
-if (Test-Path $LogPath) { Remove-Item $LogPath -Force }
+if (-not $CheckOnly -and (Test-Path $LogPath)) { Remove-Item $LogPath -Force }
 
 $PNP = 'C:\Windows\System32\pnputil.exe'
 $DEV = 'USB\VID_0D8C&PID_0334&MI_00'
@@ -61,6 +63,15 @@ function Check([string]$tag) {
     $fx = Test-FxBinding
     W "[$tag] apo_registered=$apo fx_bound=$fx"
     return @($apo, $fx)
+}
+
+# 仅检测模式：安装器用来判断音效通道是否已绑定。已绑定写标记文件并 exit 0（跳过驱动安装），否则 exit 1。
+if ($CheckOnly) {
+    if (Test-FxBinding) {
+        if ($Flag) { 'ok' | Out-File -FilePath $Flag -Encoding ascii -Force }
+        exit 0
+    }
+    exit 1
 }
 
 W "=== start $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ==="

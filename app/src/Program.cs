@@ -74,6 +74,9 @@ namespace ZhubHub
                 GC.KeepAlive(_instanceMutex);
             }
 
+            // 清理上次更新留下的安装包/残片（%TEMP%\ZhubHubUpdate），用户设置在 %APPDATA% 不受影响
+            AppUpdate.CleanResidue();
+
             Window win;
             Assembly asm = Assembly.GetExecutingAssembly();
             using (var stream = asm.GetManifestResourceStream("MainWindow.xaml"))

@@ -7,7 +7,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !define APPNAME   "竹林鸟朱雀 Hub"
-!define APPVER    "1.7.3"
+!define APPVER    "1.7.4"
 !define PUBLISHER "zhulinniao"
 !define REGKEY    "Software\ZhubHub"
 !define UNKEY     "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZhubHub"
@@ -23,7 +23,7 @@ SetCompressorDictSize 64
 CRCCheck on
 XPStyle on
 
-VIProductVersion "1.7.3.0"
+VIProductVersion "1.7.4.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "CompanyName" "${PUBLISHER}"
 VIAddVersionKey "FileDescription" "${APPNAME} 安装程序"
@@ -63,24 +63,17 @@ Section "主程序文件" SEC_APP
 SectionEnd
 
 Section "音频驱动与音效组件" SEC_DRV
-  DetailPrint "安装音频驱动，设备会短暂重启（约 10~60 秒）…"
-
-  nsExec::ExecToLog 'pnputil /add-driver "$INSTDIR\driver\base\CM002X1.Inf" /install'
-  nsExec::ExecToLog 'pnputil /add-driver "$INSTDIR\driver\apo\CM002X1_APO.inf" /install'
-  nsExec::ExecToLog 'pnputil /add-driver "$INSTDIR\driver\ext\CM002X1_Ext.inf" /install'
-  nsExec::ExecToLog 'pnputil /add-driver "$INSTDIR\driver\base\CM002X1.Inf" /install'
-  nsExec::ExecToLog 'pnputil /add-driver "$INSTDIR\driver\ext\CM002X1_Ext.inf" /install'
-
-  DetailPrint "重启耳机设备…"
-  nsExec::ExecToLog 'pnputil /restart-device /deviceid "USB\VID_0D8C&PID_0334&MI_00"'
-  Sleep 2500
-
-  DetailPrint "检查音效组件注册…"
-  ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Control\Class\{5989fce8-9cd0-467d-8a6a-5419e31529d4}\0000\AudioEngine\AudioProcessingObjects\{22677C05-5EC6-443C-8082-8D4A1662F4A3}" "FriendlyName"
-  StrCmp $0 "" 0 drv_ok
-    DetailPrint "未读到 APO 注册信息，尝试修复（可能需要几十秒）…"
+  ; 先检测音效通道是否已绑定：已就绪就跳过驱动安装，避免重启设备打断/静音其它程序的声音
+  Delete "$INSTDIR\apo-ready.flag"
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\repair-apo.ps1" -CheckOnly -Flag "$INSTDIR\apo-ready.flag"'
+  IfFileExists "$INSTDIR\apo-ready.flag" drv_ready 0
+    DetailPrint "首次安装音效组件，设备会短暂重启（约 10~60 秒）…"
     nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\repair-apo.ps1" -Drv "$INSTDIR\driver" -LogPath "$INSTDIR\driver-repair.log"'
-  drv_ok:
+    Goto drv_done
+  drv_ready:
+    DetailPrint "音效组件已就绪，跳过驱动安装（不重启设备，不影响其它程序声音）"
+  drv_done:
+  Delete "$INSTDIR\apo-ready.flag"
 SectionEnd
 
 Section "快捷方式" SEC_LNK

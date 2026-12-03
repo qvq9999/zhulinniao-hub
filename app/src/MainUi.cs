@@ -2437,8 +2437,32 @@ namespace ZhubHub
             status.Visibility = Visibility.Collapsed;
             sp.Children.Add(status);
 
-            Border bNow = DialogOption("\uE896", "后台下载", "关掉窗口也会继续下载，完成后在顶栏提示安装", true);
+            // 下载进度区：点下载后弹窗保持打开，实时显示百分比与速度
+            var progPanel = new StackPanel();
+            progPanel.Visibility = Visibility.Collapsed;
+            progPanel.Margin = new Thickness(0, 0, 0, 12);
+            var progText = new TextBlock();
+            progText.Text = "准备下载…";
+            progText.FontSize = 11.5;
+            progText.Foreground = new SolidColorBrush(Color.FromRgb(0x5F, 0x66, 0x6C));
+            progText.Margin = new Thickness(2, 0, 0, 8);
+            progPanel.Children.Add(progText);
+            var progBar = new System.Windows.Controls.ProgressBar();
+            progBar.Height = 8;
+            progBar.Minimum = 0;
+            progBar.Maximum = 100;
+            progBar.Foreground = new SolidColorBrush(CAccent);
+            progBar.Background = new SolidColorBrush(Color.FromRgb(0xEC, 0xEE, 0xF1));
+            progBar.BorderThickness = new Thickness(0);
+            progPanel.Children.Add(progBar);
+            sp.Children.Add(progPanel);
+
+            Border bNow = DialogOption("\uE896", "下载并安装", "弹窗内实时显示进度，下载完成后一键安装", true);
             sp.Children.Add(bNow);
+
+            Border bInstall = DialogOption("\uE7B8", "立即安装", "下载完成，安装后自动重启到新版本", true);
+            bInstall.Visibility = Visibility.Collapsed;
+            sp.Children.Add(bInstall);
 
             var later = new TextBlock();
             later.Text = "稍后再说";
@@ -2462,16 +2486,63 @@ namespace ZhubHub
             };
             dlg.BeginAnimation(Window.OpacityProperty, fade);
 
+            var poll = new DispatcherTimer();
+            poll.Interval = TimeSpan.FromMilliseconds(300);
+            bool started = false;
+            poll.Tick += delegate
+            {
+                int pct; double kbps; string file; string err;
+                lock (_updLock) { pct = _updPct; kbps = _updKbps; file = _updFile; err = _updError; }
+                if (pct >= 100 && file != null)
+                {
+                    poll.Stop();
+                    progPanel.Visibility = Visibility.Collapsed;
+                    bNow.Visibility = Visibility.Collapsed;
+                    bInstall.Visibility = Visibility.Visible;
+                    later.Text = "关闭弹窗，稍后从顶栏安装";
+                    return;
+                }
+                if (pct < 0 && err != null && started)
+                {
+                    poll.Stop();
+                    progBar.Visibility = Visibility.Collapsed;
+                    progText.Text = "下载失败：" + err;
+                    progText.Foreground = new SolidColorBrush(CAccent);
+                    bNow.Visibility = Visibility.Visible;
+                    return;
+                }
+                if (pct >= 0)
+                {
+                    string spd = kbps >= 1 ? (kbps >= 1024 ? (kbps / 1024).ToString("0.0") + " MB/s" : Math.Round(kbps) + " KB/s") : "测速中";
+                    progText.Text = "正在下载 v" + r.Version.ToString(3) + " … " + pct + "% · " + spd;
+                    progBar.Value = pct;
+                }
+            };
+            dlg.Closed += delegate { poll.Stop(); };
+
             bNow.MouseLeftButtonUp += delegate
             {
-                // 关掉弹窗也能继续下载：进度转到顶栏与设置页
-                dlg.Close();
                 if (string.IsNullOrEmpty(r.ExeUrl) && string.IsNullOrEmpty(r.ExeAssetId))
                 {
                     try { Process.Start(r.PageUrl != null ? r.PageUrl : AppUpdate.RepoUrl + "/releases"); } catch { }
+                    dlg.Close();
                     return;
                 }
+                started = true;
+                bNow.Visibility = Visibility.Collapsed;
+                progPanel.Visibility = Visibility.Visible;
+                progBar.Visibility = Visibility.Visible;
+                progText.Foreground = new SolidColorBrush(Color.FromRgb(0x5F, 0x66, 0x6C));
+                progText.Text = "正在选择最快的镜像…";
                 StartBackgroundDownload(r);
+                poll.Start();
+            };
+
+            bInstall.MouseLeftButtonUp += delegate
+            {
+                string file;
+                lock (_updLock) { file = _updFile; }
+                if (file != null) LaunchInstaller(file);
             };
         }
 

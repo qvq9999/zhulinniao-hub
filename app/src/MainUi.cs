@@ -661,7 +661,17 @@ namespace ZhubHub
             if (v < 0f) v = 0f;
             if (v > 1f) v = 1f;
             _volume = v;
-            if (_audio != null && _audio.IsAlive) _audio.SetVolume(v);
+            if (_audio != null)
+            {
+                bool ok = false;
+                try { if (_audio.IsAlive) ok = _audio.SetVolume(v); }
+                catch { ok = false; }
+                if (!ok)
+                {
+                    // 端点失效（多由刚才重启音频服务导致）：重新挂接后再试一次
+                    try { ReloadAudio(); if (_audio != null && _audio.IsAlive) _audio.SetVolume(v); } catch { }
+                }
+            }
             _settings.Volume = ((int)Math.Round(v * 100)).ToString(CultureInfo.InvariantCulture);
             _settings.Save();
             DrawVolume();
@@ -783,14 +793,14 @@ namespace ZhubHub
 
         private void DrawVolume()
         {
-            if (_volumeTrack == null) return;
+            if (_volumeTrack == null || _volumeThumb == null || _volumeFill == null) return;
             double w = _volumeTrack.ActualWidth;
             double tw = _volumeThumb.Width;
             double travel = Math.Max(0, w - tw - 4);
             double left = 2 + travel * _volume;
             _volumeThumb.Margin = new Thickness(left, 0, 0, 0);
             _volumeFill.Width = Math.Max(0, left + tw / 2);
-            _txtVolume.Text = _hasAudio ? ((int)Math.Round(_volume * 100)).ToString() : "—";
+            if (_txtVolume != null) _txtVolume.Text = _hasAudio ? ((int)Math.Round(_volume * 100)).ToString() : "—";
         }
 
         private void DrawMute()
@@ -1263,6 +1273,10 @@ namespace ZhubHub
                 _win.Dispatcher.BeginInvoke(new Action(delegate
                 {
                     _fxRefreshing = false;
+                    // 音频服务已被重启，旧的端点 COM 指针失效，必须重新挂接，否则随后调音量/静音会崩
+                    if (_audio != null) { try { _audio.Invalidate(); } catch { } }
+                    _audio = null;
+                    try { ReloadAudio(); } catch { }
                     ReloadFx();
                     if (ok)
                     {

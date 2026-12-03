@@ -126,12 +126,22 @@ namespace ZhubHub
             get { return _volume != null; }
         }
 
+        // 音频服务重启/端点重建后，旧的 COM 指针会失效；释放掉以便重新挂接
+        public void Invalidate()
+        {
+            try { _volume = null; } catch { }
+        }
+
         public float GetVolume()
         {
             if (_volume == null) return -1f;
-            float v;
-            if (_volume.GetMasterVolumeLevelScalar(out v) != 0) return -1f;
-            return v;
+            try
+            {
+                float v;
+                if (_volume.GetMasterVolumeLevelScalar(out v) != 0) return -1f;
+                return v;
+            }
+            catch { _volume = null; return -1f; }
         }
 
         public bool SetVolume(float scalar)
@@ -139,21 +149,33 @@ namespace ZhubHub
             if (_volume == null) return false;
             if (scalar < 0f) scalar = 0f;
             if (scalar > 1f) scalar = 1f;
-            return _volume.SetMasterVolumeLevelScalar(scalar, ref _context) == 0;
+            try
+            {
+                return _volume.SetMasterVolumeLevelScalar(scalar, ref _context) == 0;
+            }
+            catch { _volume = null; return false; }
         }
 
         public bool GetMute()
         {
             if (_volume == null) return false;
-            bool m;
-            _volume.GetMute(out m);
-            return m;
+            try
+            {
+                bool m;
+                _volume.GetMute(out m);
+                return m;
+            }
+            catch { _volume = null; return false; }
         }
 
         public bool SetMute(bool mute)
         {
             if (_volume == null) return false;
-            return _volume.SetMute(mute, ref _context) == 0;
+            try
+            {
+                return _volume.SetMute(mute, ref _context) == 0;
+            }
+            catch { _volume = null; return false; }
         }
 
         public bool SetAsDefault()

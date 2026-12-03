@@ -76,6 +76,21 @@ namespace ZhubHub
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;
 
+            // 兜底：任何未捕获的界面异常都不直接终止程序，写日志后继续运行
+            app.DispatcherUnhandledException += delegate(object s, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+            {
+                try
+                {
+                    string dir = System.IO.Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ZhubHub");
+                    System.IO.Directory.CreateDirectory(dir);
+                    System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "error.log"),
+                        "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + e.Exception + "\r\n\r\n");
+                }
+                catch { }
+                e.Handled = true;
+            };
+
             if (shot == null && dlgShot == null && trayOut == null && click == null && updShot == null && updDlShot == null)
             {
                 bool created;

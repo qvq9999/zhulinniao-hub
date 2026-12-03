@@ -45,12 +45,12 @@ function Test-FxBinding {
     $root = 'HKLM:\SYSTEM\CurrentControlSet\Control\DeviceClasses\{6994ad04-93ef-11d0-a3cc-00a0c9223196}'
     $ok = $false
     Get-ChildItem $root -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like '*0D8C*' } | ForEach-Object {
-        Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue | ForEach-Object {
-            $fx = Join-Path $_.PSPath 'Device Parameters\FX\0'
-            if (Test-Path $fx) {
-                $v = (Get-ItemProperty $fx -ErrorAction SilentlyContinue).'{D04E05A6-594B-4fb6-A80D-01AF5EED7D1D},13'
-                if ($v) { $ok = $true }
-            }
+        # 真实的 APO 绑定在 #GlobalTopo\Device Parameters\FX\0，不是设备实例下的 Device Parameters
+        foreach ($rel in '#GlobalTopo\Device Parameters\FX\0', 'Device Parameters\FX\0') {
+            $fx = Join-Path $_.PSPath $rel
+            if (-not (Test-Path $fx)) { continue }
+            $v = (Get-ItemProperty $fx -ErrorAction SilentlyContinue).'{D04E05A6-594B-4fb6-A80D-01AF5EED7D1D},13'
+            if ($v -and ($v -join ';') -match '22677C05') { $ok = $true }
         }
     }
     return $ok
@@ -102,24 +102,43 @@ Run @('/restart-device', '/deviceid', $DEV) | Out-Null
 Start-Sleep -Seconds 3
 
 $r = Check 'after-apply'
-if (-not $r[0]) {
-    # 5) 仍无证据 → 移除设备节点并重扫，强制走完整安装（AddComponent 才会创建组件）
-    W '--- 强制整设备重装（remove-device + scan-devices）---'
+
+# 5) 关键：APO 已注册但端点没挂上 FX 绑定，同样等于音效不生效
+#    必须移除设备节点并重扫，让扩展包的 AddReg / AddComponent 真正落到新节点上
+if (-not $r[1]) {
+    W '--- 端点未绑定 FX，强制整设备重装（remove-device + scan-devices）---'
     Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue |
         Where-Object { $_.InstanceId -like 'USB\VID_0D8C&PID_0334&MI_00*' } |
         ForEach-Object {
             W "removing $($_.InstanceId)"
             Run @('/remove-device', $_.InstanceId) | Out-Null
         }
-    Start-Sleep -Seconds 2
+    Start-Sleep -Seconds 3
     Run @('/scan-devices') | Out-Null
-    Start-Sleep -Seconds 8
-    $r = Check 'after-rescan'
+
+    for ($i = 0; $i -lt 15; $i++) {
+        Start-Sleep -Seconds 3
+        $r = Check ("after-rescan#" + ($i + 1))
+        if ($r[1]) { break }
+        if ($i -eq 6) {
+            W '--- 重扫后仍未绑定，重新应用扩展包 ---'
+            Run @('/add-driver', (Join-Path $Drv 'ext\CM002X1_Ext.inf'), '/install') | Out-Null
+            Run @('/restart-device', '/deviceid', $DEV) | Out-Null
+        }
+    }
 }
 
-if ($r[0]) {
-    W '结果：APO 已注册，音效可用。请关闭并重新打开「竹林鸟朱雀 Hub」。'
+if ($r[0] -and $r[1]) {
+    W '结果：驱动与音效通道都已就绪，音效 / 均衡器可以生效。'
+    W "=== done $(Get-Date -Format 'HH:mm:ss') ==="
+    exit 0
+}
+
+if ($r[0] -and -not $r[1]) {
+    W '结果：APO 组件已注册，但耳机端点没有挂上音效通道（FX 绑定缺失）。'
+    W '请拔插一次耳机，或重启电脑后再运行本脚本；仍不行请在设备管理器里卸载「ZhuAudio ZG3」后重新插拔。'
 } else {
-    W '结果：APO 仍未注册。请确认耳机已插好；必要时重启电脑后再运行一次本脚本。'
+    W '结果：APO 组件未注册。请确认耳机已插好；必要时重启电脑后再运行一次本脚本。'
 }
 W "=== done $(Get-Date -Format 'HH:mm:ss') ==="
+exit 1

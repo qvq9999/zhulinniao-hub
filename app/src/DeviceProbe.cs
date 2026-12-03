@@ -67,11 +67,10 @@ namespace ZhubHub
             {
             }
 
-            // 2) 音效通道是否已绑定（端点 FxProperties 里出现 C-Media 上下文即视为已绑定）
+            // 2) 音效通道是否已绑定（看设备节点 #GlobalTopo 下是否真写入了 C-Media SFX）
             try
             {
-                FxStore render = FxStore.Open(false);
-                snap.ApoBound = render.Bound && render.EndpointGuid != null;
+                snap.ApoBound = FxStore.HasRealBinding();
             }
             catch
             {

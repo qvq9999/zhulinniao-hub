@@ -1126,7 +1126,58 @@ namespace ZhubHub
                 }
                 return false;
             }
+            QueueFxRefresh();
             return true;
+        }
+
+        // 驱动的 APO 只在音频流创建时读参数，改完得让正在播放的程序重建一次流。
+        private DispatcherTimer _fxRefreshTimer;
+        private bool _fxRefreshing;
+
+        private void QueueFxRefresh()
+        {
+            if (!FxStore.IsElevated())
+            {
+                if (_eqState != null) _eqState.Text = "已应用 · 重启播放器后生效（管理员运行可自动刷新）";
+                return;
+            }
+            if (_fxRefreshTimer == null)
+            {
+                _fxRefreshTimer = new DispatcherTimer();
+                _fxRefreshTimer.Interval = TimeSpan.FromMilliseconds(1300);
+                _fxRefreshTimer.Tick += delegate { _fxRefreshTimer.Stop(); StartFxRefresh(); };
+            }
+            _fxRefreshTimer.Stop();
+            _fxRefreshTimer.Start();
+        }
+
+        private void StartFxRefresh()
+        {
+            if (_fxRefreshing) return;
+            _fxRefreshing = true;
+            var t = new Thread(new ThreadStart(delegate
+            {
+                string info = null;
+                bool ok = false;
+                try { ok = FxStore.RestartEndpointDevice(out info); }
+                catch { }
+                _win.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _fxRefreshing = false;
+                    ReloadFx();
+                    if (ok)
+                    {
+                        if (_eqState != null) _eqState.Text = "已应用，音频已刷新";
+                        RefreshOverviewEqSub();
+                    }
+                    else if (_eqState != null && info != null && info != "需要管理员权限")
+                    {
+                        _eqState.Text = "已应用 · 刷新音频失败：" + info;
+                    }
+                }));
+            }));
+            t.IsBackground = true;
+            t.Start();
         }
 
         // ================= 均衡器页 =================
@@ -1419,6 +1470,7 @@ namespace ZhubHub
             bool ok = bound && _fx.WriteEqFull(_gains, EqOfficial.Freqs, qs, types, out err);
             // 开关关着的时候写曲线不打扰：写完再把总开关按回去
             if (ok && !_eqOn) ok = _fx.SetEqOn(false, out err);
+            if (ok) QueueFxRefresh();
 
             if (_eqState != null)
             {
@@ -1461,6 +1513,7 @@ namespace ZhubHub
 
             string err = null;
             bool ok = _fx != null && _fx.Bound && _fx.SetEqOn(_eqOn, out err);
+            if (ok) QueueFxRefresh();
             UpdateEqOnUi();
             RefreshOverviewEqSub();
             if (_eqState != null)
@@ -1492,6 +1545,7 @@ namespace ZhubHub
             if (_fx.WriteEq(_gains, out err))
             {
                 if (_eqState != null) _eqState.Text = "已写入驱动";
+                QueueFxRefresh();
             }
             else if (_eqState != null)
             {

@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Win32;
 using System.Security.AccessControl;
+using System.Security.Principal;
 
 namespace ZhubHub
 {
@@ -29,6 +31,12 @@ namespace ZhubHub
 
         public const string RenderRoot = @"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render";
         public const string CaptureRoot = @"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture";
+
+        // 真实的 APO 绑定落在设备节点（#GlobalTopo）下，而不是端点的 FxProperties
+        public const string DeviceClassesRoot =
+            @"SYSTEM\CurrentControlSet\Control\DeviceClasses\{6994ad04-93ef-11d0-a3cc-00a0c9223196}";
+        public const string FxClsidValue = "{D04E05A6-594B-4FB6-A80D-01AF5EED7D1D},13";
+        public const string SfxClsid = "22677C05-5EC6-443C-8082-8D4A1662F4A3";
 
         public static string Key(string guid, int pid)
         {
@@ -96,6 +104,95 @@ namespace ZhubHub
             {
                 string root = EndpointGuid == null ? null : FindRoot(EndpointGuid);
                 return root == null ? null : root + "\\" + EndpointGuid + "\\FxProperties";
+            }
+        }
+
+        /// <summary>找出被 C-Media 音效真实绑定的耳机设备实例（USB\VID_0D8C&amp;PID_0334&amp;MI_00\...）。</summary>
+        public static string FindDeviceInstanceId()
+        {
+            try
+            {
+                using (RegistryKey root = Registry.LocalMachine.OpenSubKey(FxKeys.DeviceClassesRoot))
+                {
+                    if (root == null) return null;
+                    foreach (string sub in root.GetSubKeyNames())
+                    {
+                        if (sub.IndexOf("USB#VID_0D8C&PID_0334&MI_00#", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        using (RegistryKey fx = root.OpenSubKey(sub + "\\#GlobalTopo\\Device Parameters\\FX\\0"))
+                        {
+                            if (fx == null) continue;
+                            object ov = fx.GetValue(FxKeys.FxClsidValue);
+                            string clsid = ov as string;
+                            if (clsid == null)
+                            {
+                                string[] arr = ov as string[];
+                                if (arr != null && arr.Length > 0) clsid = arr[0];
+                            }
+                            if (clsid == null || clsid.IndexOf(FxKeys.SfxClsid, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        }
+                        int s = sub.IndexOf("##?#", StringComparison.Ordinal);
+                        int e = sub.LastIndexOf("#{", StringComparison.Ordinal);
+                        if (s < 0 || e <= s + 4) continue;
+                        return sub.Substring(s + 4, e - s - 4).Replace('#', '\\');
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return null;
+        }
+
+        /// <summary>音效是否真正绑到了耳机设备上（设备节点的 FX\0 里有 C-Media SFX CLSID）。</summary>
+        public static bool HasRealBinding()
+        {
+            return FindDeviceInstanceId() != null;
+        }
+
+        public static bool IsElevated()
+        {
+            try
+            {
+                using (WindowsIdentity id = WindowsIdentity.GetCurrent())
+                {
+                    return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// APO 只在音频流创建时读取参数；改完参数要重启一次音频设备，正在播放的程序才会用上新参数。
+        /// 需要管理员权限，返回 false 时由界面提示用户。
+        /// </summary>
+        public static bool RestartEndpointDevice(out string info)
+        {
+            info = null;
+            string id = FindDeviceInstanceId();
+            if (id == null) { info = "未找到耳机设备"; return false; }
+            if (!IsElevated()) { info = "需要管理员权限"; return false; }
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo("pnputil.exe", "/restart-device \"" + id + "\"");
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                using (Process p = Process.Start(psi))
+                {
+                    p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(20000);
+                }
+                info = "ok";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                info = ex.Message;
+                return false;
             }
         }
 

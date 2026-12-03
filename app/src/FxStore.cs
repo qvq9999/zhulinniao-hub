@@ -1,0 +1,396 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Microsoft.Win32;
+using System.Security.AccessControl;
+
+namespace ZhubHub
+{
+    /// <summary>
+    /// C-Media APO 参数存储：HKLM\...\MMDevices\Audio\{Render|Capture}\{端点}\FxProperties\{上下文}\User
+    /// 值名形如 "{GUID},pid"，DWORD。
+    /// </summary>
+    internal static class FxKeys
+    {
+        // 属性 GUID
+        public const string SFX = "{5E96E4D9-FF2C-4D84-9BD6-FE10CF815009}";
+        public const string EQ = "{BD341FFB-9FD1-4ED4-8159-7999D546EA8A}";
+        public const string SurroundHP = "{C020CDBF-756F-4B6D-9031-BE6E20CF1C9F}";
+        public const string SurroundMax = "{31AF2432-4E37-47C5-9785-9D9529E07129}";
+        public const string MicNr = "{B1132012-70C8-49CF-B860-E34ADA163170}";
+        public const string MicVoice = "{3BC6329A-2397-4FF3-92F5-2CD9894BB889}";
+        public const string VocalCancel = "{64805010-C7E7-4408-9BE0-658ED5DD0ED2}";
+        public const string VrmsLimit = "{9287D038-9DDE-4472-9509-D1EE9371C1D6}";
+
+        // 属性上下文（FxProperties 下的子键）
+        public const string CtxSFX = "{c31a35a5-22ec-425e-9b74-b64700f067da}";
+        public const string CtxMFX = "{4c6c316b-c24f-421c-a266-690540cabd11}";
+        public const string CtxEFX = "{9c97fb8f-7c45-4ef3-a5a8-67d0ac630e8f}";
+
+        public const string RenderRoot = @"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render";
+        public const string CaptureRoot = @"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture";
+
+        public static string Key(string guid, int pid)
+        {
+            return guid + "," + pid.ToString(CultureInfo.InvariantCulture);
+        }
+
+        public static string ContextFor(string valueName)
+        {
+            string g = valueName.ToLowerInvariant();
+            if (g.StartsWith("{5e96e4d9") || g.StartsWith("{bd341ffb") || g.StartsWith("{554be46d") ||
+                g.StartsWith("{64805010") || g.StartsWith("{b1132012") || g.StartsWith("{3bc6329a") ||
+                g.StartsWith("{9306f425") || g.StartsWith("{540ceeeb"))
+                return CtxMFX;
+            if (g.StartsWith("{c020cdbf") || g.StartsWith("{31af2432") || g.StartsWith("{f9736e6b") ||
+                g.StartsWith("{9287d038"))
+                return CtxEFX;
+            return CtxSFX;
+        }
+    }
+
+    internal sealed class FxStore
+    {
+        public string EndpointId;
+        public string EndpointGuid;
+        public bool Bound;
+
+        /// <summary>自动找到挂了 C-Media 音效的端点。</summary>
+        public static FxStore Open(bool capture)
+        {
+            var s = new FxStore();
+            string root = capture ? FxKeys.CaptureRoot : FxKeys.RenderRoot;
+            string probe = capture ? FxKeys.CtxMFX : FxKeys.CtxSFX;
+
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(root))
+                {
+                    if (k == null) return s;
+                    foreach (string sub in k.GetSubKeyNames())
+                    {
+                        using (RegistryKey fx = k.OpenSubKey(sub + "\\FxProperties"))
+                        {
+                            if (fx == null) continue;
+                            using (RegistryKey ctx = fx.OpenSubKey(probe))
+                            {
+                                if (ctx == null) continue;
+                                s.EndpointGuid = sub;
+                                s.EndpointId = (capture ? "{0.0.1.00000000}." : "{0.0.0.00000000}.") + sub;
+                                s.Bound = true;
+                                return s;
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return s;
+        }
+
+        private string FxPath
+        {
+            get
+            {
+                string root = EndpointGuid == null ? null : FindRoot(EndpointGuid);
+                return root == null ? null : root + "\\" + EndpointGuid + "\\FxProperties";
+            }
+        }
+
+        private static string FindRoot(string guid)
+        {
+            foreach (string root in new[] { FxKeys.RenderRoot, FxKeys.CaptureRoot })
+            {
+                try
+                {
+                    using (RegistryKey k = Registry.LocalMachine.OpenSubKey(root + "\\" + guid))
+                    {
+                        if (k != null) return root;
+                    }
+                }
+                catch
+                {
+                }
+            }
+            return null;
+        }
+
+        public Dictionary<string, int> ReadAll()
+        {
+            var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            string path = FxPath;
+            if (path == null) return result;
+
+            try
+            {
+                using (RegistryKey fx = Registry.LocalMachine.OpenSubKey(path))
+                {
+                    if (fx == null) return result;
+                    foreach (string ctxName in fx.GetSubKeyNames())
+                    {
+                        using (RegistryKey user = fx.OpenSubKey(ctxName + "\\User"))
+                        {
+                            if (user == null) continue;
+                            foreach (string name in user.GetValueNames())
+                            {
+                                object v = user.GetValue(name);
+                                if (v is int) result[name] = (int)v;
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return result;
+        }
+
+        public bool Write(string valueName, int value, out string error)
+        {
+            error = null;
+            string path = FxPath;
+            if (path == null) { error = "未找到音效端点"; return false; }
+
+            try
+            {
+                using (RegistryKey fx = Registry.LocalMachine.OpenSubKey(
+                    path, RegistryKeyPermissionCheck.ReadSubTree, RegistryRights.ReadKey))
+                {
+                    if (fx == null) { error = "音效属性存储不可读"; return false; }
+
+                    string target = null;
+                    foreach (string ctxName in fx.GetSubKeyNames())
+                    {
+                        using (RegistryKey user = fx.OpenSubKey(ctxName + "\\User"))
+                        {
+                            if (user == null) continue;
+                            foreach (string n in user.GetValueNames())
+                            {
+                                if (string.Equals(n, valueName, StringComparison.OrdinalIgnoreCase)) { target = ctxName; break; }
+                            }
+                        }
+                        if (target != null) break;
+                    }
+
+                    if (target == null)
+                    {
+                        error = "参数未初始化（需以管理员身份修复音效后再试）";
+                        return false;
+                    }
+
+                    // 只申请 SetValue 权限：Administrators 组通常只有这个权限，申请 WriteKey 会被拒
+                    using (RegistryKey user2 = fx.OpenSubKey(
+                        target + "\\User",
+                        RegistryKeyPermissionCheck.ReadWriteSubTree,
+                        RegistryRights.SetValue | RegistryRights.ReadKey))
+                    {
+                        if (user2 == null) { error = "参数键不可写"; return false; }
+                        try
+                        {
+                            user2.SetValue(valueName, value, RegistryValueKind.DWord);
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                            error = "需要管理员权限";
+                            return false;
+                        }
+                        return true;
+                    }
+                }
+            }
+            catch (System.Security.SecurityException)
+            {
+                error = "需要管理员权限";
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                error = "需要管理员权限";
+                return false;
+            }
+            catch (Exception ex)
+            {
+                error = ex.GetType().Name + "：" + ex.Message;
+                return false;
+            }
+        }
+        // ---------- 均衡器 ----------
+        public double[] ReadEq()
+        {
+            var eq = new double[10];
+            Dictionary<string, int> all = ReadAll();
+            for (int i = 0; i < 10; i++)
+            {
+                int v;
+                if (all.TryGetValue(FxKeys.Key(FxKeys.EQ, i + 1), out v)) eq[i] = v;
+            }
+            return eq;
+        }
+
+        public bool WriteEq(double[] gains, out string error)
+        {
+            error = null;
+            bool any = false;
+            for (int i = 0; i < 10 && i < gains.Length; i++) if (Math.Abs(gains[i]) > 0.01) any = true;
+
+            string err;
+            if (!Write(FxKeys.Key(FxKeys.EQ, 0), any ? 1 : 0, out err)) { error = err; return false; }
+            for (int i = 0; i < 10 && i < gains.Length; i++)
+            {
+                int v = (int)Math.Round(gains[i]);
+                if (v > 20) v = 20;
+                if (v < -20) v = -20;
+                if (!Write(FxKeys.Key(FxKeys.EQ, i + 1), v, out err)) { error = err; return false; }
+            }
+            return true;
+        }
+
+        /// <summary>写入完整 EQ：增益 + 频点 + Q + 滤波类型（官方预设使用）。</summary>
+        public bool WriteEqFull(double[] gains, int[] freqs, int[] qs, int[] types, out string error)
+        {
+            error = null;
+            string err;
+            // 官方套用预设时 EQ 总开关保持开启（pid 0 = 1），平坦预设也一样
+            if (!Write(FxKeys.Key(FxKeys.EQ, 0), 1, out err)) { error = err; return false; }
+
+            for (int i = 0; i < 10; i++)
+            {
+                int g = i < gains.Length ? (int)Math.Round(gains[i]) : 0;
+                if (g > 20) g = 20;
+                if (g < -20) g = -20;
+                if (!Write(FxKeys.Key(FxKeys.EQ, i + 1), g, out err)) { error = err; return false; }
+                if (freqs != null && i < freqs.Length && !Write(FxKeys.Key(FxKeys.EQ, 11 + i), freqs[i], out err)) { error = err; return false; }
+                if (qs != null && i < qs.Length && !Write(FxKeys.Key(FxKeys.EQ, 21 + i), qs[i], out err)) { error = err; return false; }
+                if (types != null && i < types.Length && !Write(FxKeys.Key(FxKeys.EQ, 31 + i), types[i], out err)) { error = err; return false; }
+            }
+            return true;
+        }
+    }
+
+    internal sealed class FxParam
+    {
+        public string GroupGuid;
+        public int Pid;
+        public string Label;
+        public string Unit = "";
+        public int Min;
+        public int Max;
+        public int Value;
+        public string[] ModeNames; // 非空表示模式选择（单选）
+
+        public bool IsMode { get { return ModeNames != null && ModeNames.Length > 0; } }
+        public string Key { get { return FxKeys.Key(GroupGuid, Pid); } }
+    }
+
+    internal sealed class FxEffect
+    {
+        public string Id;
+        public string Name;
+        public string Desc;
+        public string EnabledKey;
+        public bool Capture;
+        public bool Enabled;
+        public List<FxParam> Params = new List<FxParam>();
+    }
+
+    internal static class FxCatalog
+    {
+        private static FxParam Slider(string guid, int pid, string label, int min, int max, string unit)
+        {
+            var p = new FxParam();
+            p.GroupGuid = guid;
+            p.Pid = pid;
+            p.Label = label;
+            p.Min = min;
+            p.Max = max;
+            p.Unit = unit;
+            return p;
+        }
+
+        private static FxParam Modes(string guid, int pid, string label, params string[] names)
+        {
+            var p = new FxParam();
+            p.GroupGuid = guid;
+            p.Pid = pid;
+            p.Label = label;
+            p.Min = 0;
+            p.Max = names.Length - 1;
+            p.ModeNames = names;
+            return p;
+        }
+
+        private static FxEffect Make(string id, string name, string desc, string guid, int enabledPid)
+        {
+            var fx = new FxEffect();
+            fx.Id = id;
+            fx.Name = name;
+            fx.Desc = desc;
+            fx.EnabledKey = FxKeys.Key(guid, enabledPid);
+            return fx;
+        }
+
+        /// <summary>播放端效果，与官方 XearONE 的 6 个开关一一对应。</summary>
+        public static List<FxEffect> Create()
+        {
+            var list = new List<FxEffect>();
+
+            FxEffect surround = Make("surround", "Xear 7.1环绕", "音乐/游戏或电影模式，可调房间大小",
+                FxKeys.SurroundHP, 0);
+            surround.Params.Add(Modes(FxKeys.SurroundHP, 5, "环绕模式", "音乐 / 游戏", "电影"));
+            surround.Params.Add(Modes(FxKeys.SurroundHP, 2, "房间大小", "小房间", "中房间", "大房间"));
+            list.Add(surround);
+
+            FxEffect brilliant = Make("brilliant", "Xear 音频明亮化", "提亮高频，声音更通透",
+                FxKeys.SFX, 0);
+            brilliant.Params.Add(Slider(FxKeys.SFX, 1, "明亮等级", 0, 10, ""));
+            list.Add(brilliant);
+
+            FxEffect bass = Make("bass", "Xear 动态低频", "补足低频下潜，可调截取频段",
+                FxKeys.SFX, 5);
+            bass.Params.Add(Slider(FxKeys.SFX, 7, "低频等级", 0, 10, ""));
+            bass.Params.Add(Slider(FxKeys.SFX, 8, "低音频段截取", 100, 400, "Hz"));
+            list.Add(bass);
+
+            FxEffect smart = Make("smartvol", "Xear 智能音量", "自动拉平忽大忽小的音量",
+                FxKeys.SFX, 9);
+            smart.Params.Add(Slider(FxKeys.SFX, 10, "等级", 0, 100, ""));
+            smart.Params.Add(Modes(FxKeys.SFX, 11, "模式", "音乐 (高动态)", "演说 (低动态)"));
+            list.Add(smart);
+
+            FxEffect clarity = Make("clarity", "Xear 人声清晰化", "提升中频细节，人声更靠前",
+                FxKeys.SFX, 2);
+            clarity.Params.Add(Slider(FxKeys.SFX, 3, "清晰化等级", 0, 10, ""));
+            clarity.Params.Add(Slider(FxKeys.SFX, 4, "通话噪音抑制", 0, 20, "dB"));
+            list.Add(clarity);
+
+            FxEffect max = Make("surroundmax", "Xear 环绕扩增", "更强的空间化处理，看电影用",
+                FxKeys.SurroundMax, 0);
+            list.Add(max);
+
+            return list;
+        }
+
+        /// <summary>录音端（麦克风）效果，与官方麦克风面板一致。</summary>
+        public static List<FxEffect> CreateMic()
+        {
+            var list = new List<FxEffect>();
+
+            FxEffect nr = Make("micnr", "麦克风降噪", "压制键盘、风扇等环境噪声",
+                FxKeys.MicNr, 0);
+            nr.Capture = true;
+            nr.Params.Add(Slider(FxKeys.MicNr, 1, "强度", 6, 40, ""));
+            list.Add(nr);
+
+            FxEffect mv = Make("magicvoice", "Xear 魔幻音效", "把声音变成怪兽、卡通或异性",
+                FxKeys.MicVoice, 2);
+            mv.Capture = true;
+            mv.Params.Add(Modes(FxKeys.MicVoice, 3, "模式", "怪兽", "卡通", "男生", "女生"));
+            list.Add(mv);
+
+            return list;
+        }
+    }
+}

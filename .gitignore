@@ -1,21 +1,13 @@
-# ---------- Node / 前端 ----------
-node_modules/
+# ---------- 构建产物 ----------
+app/bin/
 dist/
+setup/payload.zip
 dist-ssr/
-*.local
-*.tsbuildinfo
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
+node_modules/
 
-# ---------- Rust / Tauri ----------
-target/
+# ---------- Rust / Tauri（legacy 归档） ----------
 **/target/
 *.pdb
-*.exe
-*.dll
-*.lib
 *.obj
 *.rlib
 *.rmeta
@@ -29,7 +21,4 @@ gen/schemas/*.json.bak
 .DS_Store
 Thumbs.db
 desktop.ini
-
-# ---------- 项目内部工具数据（不属于源码） ----------
-.workbuddy/
 *.log

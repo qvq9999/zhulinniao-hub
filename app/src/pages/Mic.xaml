@@ -1,0 +1,65 @@
+﻿<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="#F5F6F7" Margin="28,10,28,18">
+  <Grid.Resources>
+    <Style TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+    </Style>
+  </Grid.Resources>
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel>
+      <Border Background="#FFFFFF" CornerRadius="14" BorderBrush="#E6E8EB" BorderThickness="1" Padding="22,20">
+        <StackPanel>
+          <Grid>
+            <StackPanel>
+              <TextBlock Text="默认录音端点" FontSize="10.5" Foreground="#8A9199"/>
+              <TextBlock x:Name="micName" Text="未检测到麦克风" FontSize="19" FontWeight="Bold" Foreground="#181B1E" Margin="0,6,0,0"/>
+            </StackPanel>
+          </Grid>
+
+          <Grid Margin="0,22,0,0">
+            <TextBlock Text="输入音量" FontSize="13" Foreground="#5F666C" VerticalAlignment="Center"/>
+            <TextBlock x:Name="micVolume" Text="—" FontSize="20" FontWeight="Bold" Foreground="#181B1E" HorizontalAlignment="Right"/>
+          </Grid>
+
+          <Grid x:Name="micTrack" Margin="0,14,0,0" Height="18" Background="Transparent" Cursor="Hand">
+            <Border Height="6" CornerRadius="3" Background="#EDEFF1" VerticalAlignment="Center"/>
+            <Border x:Name="micFill" Height="6" CornerRadius="3" Background="#C33B2E" VerticalAlignment="Center" HorizontalAlignment="Left" Width="0"/>
+            <Ellipse x:Name="micThumb" Width="15" Height="15" Fill="White" Stroke="#C33B2E" StrokeThickness="2" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+          </Grid>
+
+          <Border Height="1" Background="#EFF1F3" Margin="0,18,0,14"/>
+
+          <Grid>
+            <StackPanel>
+              <TextBlock Text="麦克风静音" FontSize="13" Foreground="#181B1E"/>
+              <TextBlock x:Name="micMuteText" Text="当前未静音" FontSize="10.5" Foreground="#8A9199" Margin="0,4,0,0"/>
+            </StackPanel>
+            <Border x:Name="micMuteSwitch" HorizontalAlignment="Right" VerticalAlignment="Center" Width="40" Height="22" CornerRadius="11" Background="#DDE0E3" Cursor="Hand">
+              <Ellipse x:Name="micMuteThumb" Width="18" Height="18" Fill="White" HorizontalAlignment="Left" Margin="2,0,0,0"/>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Background="#FFFFFF" CornerRadius="14" BorderBrush="#E6E8EB" BorderThickness="1" Padding="22,20" Margin="0,14,0,0">
+        <StackPanel>
+          <Grid>
+            <TextBlock Text="麦克风音效" FontSize="15" FontWeight="SemiBold" Foreground="#181B1E" VerticalAlignment="Center"/>
+            <TextBlock x:Name="micFxCount" Text="—" FontSize="11.5" Foreground="#8A9199" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+          </Grid>
+          <TextBlock Text="降噪与魔幻音效都直接作用在录音端点上，参数与官方一致。" FontSize="11.5" Foreground="#8A9199" Margin="0,6,0,0"/>
+
+          <StackPanel x:Name="micFxList" Margin="0,14,0,0"/>
+
+          <TextBlock x:Name="micFxText" Text="正在读取录音端音效通道状态…" FontSize="11" Foreground="#8A9199" Margin="0,4,0,0" TextWrapping="Wrap"/>
+
+          <Border x:Name="btnMicFix" Background="#F2F3F5" CornerRadius="8" Padding="14,8" Margin="0,14,0,0" HorizontalAlignment="Left" Cursor="Hand">
+            <TextBlock Text="修复音效通道" FontSize="12" Foreground="#181B1E"/>
+          </Border>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</Grid>

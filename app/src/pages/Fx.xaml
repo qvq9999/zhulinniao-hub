@@ -1,0 +1,42 @@
+﻿<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="#F5F6F7" Margin="28,10,28,18">
+  <Grid.Resources>
+    <Style TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+    </Style>
+  </Grid.Resources>
+
+  <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="*"/>
+  </Grid.RowDefinitions>
+
+  <!-- 顶部状态条 -->
+  <Border x:Name="fxBanner" Grid.Row="0" Background="#FDF1E3" CornerRadius="10" Padding="16,12" Margin="0,0,0,12">
+    <Grid>
+      <StackPanel>
+        <TextBlock x:Name="fxBannerTitle" Text="音效通道未绑定" FontSize="13" FontWeight="SemiBold" Foreground="#9A6A10"/>
+        <TextBlock x:Name="fxBannerText" Text="当前播放端点上没有挂载 C-Media 音效组件，下面的参数写入不会生效。" FontSize="11.5" Foreground="#9A6A10" Margin="0,4,0,0"/>
+      </StackPanel>
+      <Border x:Name="btnFix" HorizontalAlignment="Right" VerticalAlignment="Center" Background="#181B1E" CornerRadius="8" Padding="14,8" Cursor="Hand">
+        <TextBlock Text="一键修复音效" FontSize="12" Foreground="White"/>
+      </Border>
+    </Grid>
+  </Border>
+
+  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+    <StackPanel>
+      <Border Background="#FFFFFF" CornerRadius="14" BorderBrush="#E6E8EB" BorderThickness="1" Padding="20,18">
+        <StackPanel>
+          <Grid>
+            <TextBlock Text="耳机效果" FontSize="15" FontWeight="SemiBold" Foreground="#181B1E" VerticalAlignment="Center"/>
+            <TextBlock x:Name="fxCount" Text="—" FontSize="11.5" Foreground="#8A9199" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+          </Grid>
+          <TextBlock Text="与官方 XearONE 同参数同范围，滑杆拖动即时写入驱动。" FontSize="11.5" Foreground="#8A9199" Margin="0,6,0,4"/>
+          <StackPanel x:Name="fxList" Margin="0,10,0,0"/>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</Grid>

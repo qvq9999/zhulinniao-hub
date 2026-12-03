@@ -1,0 +1,105 @@
+﻿<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="#F5F6F7" Margin="28,10,28,18">
+  <Grid.Resources>
+    <Style TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+    </Style>
+  </Grid.Resources>
+
+  <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="*"/>
+    <ColumnDefinition Width="16"/>
+    <ColumnDefinition Width="300"/>
+  </Grid.ColumnDefinitions>
+
+  <!-- 推子卡片 -->
+  <Border Grid.Column="0" Background="#FFFFFF" CornerRadius="14" BorderBrush="#E6E8EB" BorderThickness="1" Padding="20,18">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <Grid Grid.Row="0">
+        <StackPanel>
+          <TextBlock Text="10 段图形均衡" FontSize="15" FontWeight="SemiBold" Foreground="#181B1E"/>
+          <TextBlock Text="与官方一致：每段一根竖直推子，上下拖动单独调整，范围 -20 ~ +20 dB" FontSize="11" Foreground="#8A9199" Margin="0,5,0,0"/>
+        </StackPanel>
+        <TextBlock x:Name="eqValue" Text="3A通用" FontSize="13" FontWeight="SemiBold"
+                   Foreground="#C33B2E" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+      </Grid>
+
+      <!-- 刻度 + 推子 -->
+      <Grid Grid.Row="1" x:Name="eqHost" Margin="0,16,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="44"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Canvas x:Name="eqAxis" Grid.Column="0" ClipToBounds="True" Background="Transparent"/>
+        <Canvas x:Name="eqRules" Grid.Column="1" ClipToBounds="True" IsHitTestVisible="False"/>
+        <UniformGrid x:Name="eqBands" Grid.Column="1" Columns="10"/>
+      </Grid>
+
+      <!-- 频点 -->
+      <Grid Grid.Row="2" x:Name="eqFreqRow" Margin="0,8,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="44"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <UniformGrid x:Name="eqFreqs" Grid.Column="1" Columns="10"/>
+      </Grid>
+
+      <Grid Grid.Row="3" Margin="0,10,0,0">
+        <TextBlock x:Name="eqState" Text="" FontSize="11" Foreground="#C33B2E"/>
+        <TextBlock Text="31 Hz — 16 kHz · 官方 EQPreset" FontSize="10.5" Foreground="#B4BAC0" HorizontalAlignment="Right"/>
+      </Grid>
+    </Grid>
+  </Border>
+
+  <!-- 预设 + 自定义卡片 -->
+  <Border Grid.Column="2" Background="#FFFFFF" CornerRadius="14" BorderBrush="#E6E8EB" BorderThickness="1" Padding="18,18">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <StackPanel Grid.Row="0">
+        <TextBlock Text="官方预设" FontSize="15" FontWeight="SemiBold" Foreground="#181B1E"/>
+        <TextBlock Text="ZhuAudio 驱动内置 12 组，切换即写入耳机" FontSize="10.5" Foreground="#8A9199" Margin="0,5,0,0"/>
+      </StackPanel>
+
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+        <StackPanel x:Name="eqPresets"/>
+      </ScrollViewer>
+
+      <StackPanel Grid.Row="2" Margin="0,10,0,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <Border Background="#F7F8FA" CornerRadius="8" Height="32" VerticalAlignment="Center" Padding="8,0">
+            <TextBox x:Name="eqCustomName" BorderThickness="0" Background="Transparent" FontSize="11.5"
+                     Foreground="#181B1E" VerticalContentAlignment="Center"/>
+          </Border>
+          <Border x:Name="btnEqSave" Grid.Column="1" Background="#C33B2E" CornerRadius="8"
+                  Padding="12,8" Margin="8,0,0,0" Cursor="Hand">
+            <TextBlock Text="保存曲线" FontSize="11.5" Foreground="#FFFFFF"/>
+          </Border>
+        </Grid>
+        <Grid Margin="0,10,0,0">
+          <Border x:Name="btnEqReset" Background="#F2F3F5" CornerRadius="8" Padding="14,8" HorizontalAlignment="Left" Cursor="Hand">
+            <TextBlock Text="恢复 3A通用" FontSize="11.5" Foreground="#181B1E"/>
+          </Border>
+          <TextBlock Text="12 组 + 自定义" FontSize="10.5" Foreground="#B4BAC0" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        </Grid>
+      </StackPanel>
+    </Grid>
+  </Border>
+</Grid>

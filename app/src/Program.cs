@@ -1,0 +1,113 @@
+﻿using System;
+using System.Windows;
+using System.Windows.Markup;
+using System.Windows.Threading;
+using System.Reflection;
+
+namespace ZhubHub
+{
+    internal static class Program
+    {
+        // 必须用静态字段持有，否则句柄被回收后互斥量失效，第二次启动会被当成首个实例
+        private static System.Threading.Mutex _instanceMutex;
+        private static System.Threading.EventWaitHandle _showEvent;
+
+        [STAThread]
+        private static void Main()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (args[i] == "--selftest")
+                {
+                    SelfTest.Run(args[i + 1]);
+                    return;
+                }
+            }
+
+            int page = 0;
+            string shot = null;
+            string click = null;
+            string clickOut = null;
+            string dlgShot = null;
+            string trayOut = null;
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (args[i] == "--page") int.TryParse(args[i + 1], out page);
+                if (args[i] == "--shot") shot = args[i + 1];
+                if (args[i] == "--exitdlg") dlgShot = args[i + 1];
+                if (args[i] == "--traytest") trayOut = args[i + 1];
+                if (args[i] == "--clicktest" && i + 2 < args.Length) { click = args[i + 1]; clickOut = args[i + 2]; }
+            }
+
+            var app = new Application();
+            app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+
+            if (shot == null && dlgShot == null && trayOut == null && click == null)
+            {
+                bool created;
+                _instanceMutex = new System.Threading.Mutex(true, "ZhubHub.SingleInstance", out created);
+                _showEvent = new System.Threading.EventWaitHandle(false,
+                    System.Threading.EventResetMode.AutoReset, "ZhubHub.ShowMain");
+                if (!created)
+                {
+                    // 已有实例：通知它把自己显示出来，然后静默退出（不再弹框、不再响提示音）
+                    try { _showEvent.Set(); } catch { }
+                    return;
+                }
+                GC.KeepAlive(_instanceMutex);
+            }
+
+            Window win;
+            Assembly asm = Assembly.GetExecutingAssembly();
+            using (var stream = asm.GetManifestResourceStream("MainWindow.xaml"))
+            {
+                if (stream == null) throw new InvalidOperationException("缺少界面资源 MainWindow.xaml");
+                win = (Window)XamlReader.Load(stream);
+            }
+
+            var ui = new MainUi(win, page);
+            win.SourceInitialized += delegate { WindowFx.ApplyRoundCorners(win); };
+            if (click != null) ClickTest.Run(win, ui, click, clickOut);
+
+            if (shot != null)
+            {
+                string path = shot;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        try { Shots.Capture((FrameworkElement)win.Content, path); }
+                        catch { }
+                        ui.ForceClose();
+                    }), DispatcherPriority.ContextIdle);
+                };
+            }
+
+            if (trayOut != null)
+            {
+                string path = trayOut;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        try { System.IO.File.WriteAllText(path, ui.TrayTest()); }
+                        catch { }
+                        ui.ForceClose();
+                    }), DispatcherPriority.ContextIdle);
+                };
+            }
+
+            if (dlgShot != null)
+            {
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate { ui.PreviewExitDialog(dlgShot); }),
+                        DispatcherPriority.ContextIdle);
+                };
+            }
+
+            app.Run(win);
+        }
+    }
+}

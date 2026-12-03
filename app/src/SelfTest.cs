@@ -55,6 +55,18 @@ namespace ZhubHub
                 AudioSession m = fx.Bound ? AudioSession.OpenById(fx.EndpointId) : null;
                 bool ok = m != null && m.IsAlive;
                 log("capture_open", ok, ok ? m.DeviceId + " ch=" + m.ChannelCount : (fx.Bound ? "open failed" : "not bound"));
+                if (ok)
+                {
+                    float cv = m.GetVolume();
+                    bool cm = m.GetMute();
+                    log("capture_level", cv > 0.01f && !cm, "vol=" + cv + " mute=" + cm);
+                    try
+                    {
+                        Dictionary<string, int> mc = fx.ReadAll();
+                        foreach (KeyValuePair<string, int> kv in mc) sb.AppendLine("      micfx " + kv.Key + " = " + kv.Value);
+                    }
+                    catch { }
+                }
                 if (m != null) m.Dispose();
             }
             catch (Exception ex) { log("capture_open", false, ex.Message); }

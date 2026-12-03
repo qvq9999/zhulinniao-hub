@@ -83,6 +83,69 @@ namespace ZhubHub
         public string DeviceId { get; private set; }
         public uint ChannelCount { get; private set; }
 
+        // 读取系统当前默认设备的 ID（dataFlow：0=播放 1=录音，role：0=eConsole）
+        public static string GetDefaultId(int dataFlow, int role)
+        {
+            try
+            {
+                var en = (IMMDeviceEnumerator)(new MMDeviceEnumeratorComObject());
+                IMMDevice dev;
+                if (en.GetDefaultAudioEndpoint(dataFlow, role, out dev) != 0 || dev == null) return null;
+                string id;
+                dev.GetId(out id);
+                return id;
+            }
+            catch { return null; }
+        }
+
+        // 端点 GUID 是否仍在系统中且为活动状态（端点重枚举后旧 GUID 会失效）
+        private static bool IsEndpointActive(string endpointId)
+        {
+            if (string.IsNullOrEmpty(endpointId)) return false;
+            int i = endpointId.LastIndexOf('{');
+            int j = endpointId.LastIndexOf('}');
+            if (i < 0 || j <= i) return false;
+            string guid = endpointId.Substring(i, j - i + 1);
+            bool capture = endpointId.IndexOf(".0.1.", StringComparison.Ordinal) >= 0;
+            string path = @"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\" +
+                          (capture ? "Capture" : "Render") + @"\" + guid;
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(path))
+                {
+                    if (k == null) return false;
+                    object st = k.GetValue("DeviceState");
+                    return st is int && (int)st == 1;
+                }
+            }
+            catch { return false; }
+        }
+
+        // 系统默认播放/录音设备若指向已失效端点（端点重枚举后很常见），会造成“听不到 / 麦克风没声音”。
+        // 仅在这种情况下，把默认设备改回当前挂在音效上的耳机端点；默认设备本身正常时不做任何改动。
+        public static string FixStaleDefaults()
+        {
+            string log = "";
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool capture = pass == 1;
+                string def = GetDefaultId(capture ? 1 : 0, 0);
+                if (IsEndpointActive(def)) continue;
+                FxStore f = FxStore.Open(capture);
+                if (!f.Bound || f.EndpointId == null) continue;
+                AudioSession s = null;
+                try
+                {
+                    s = OpenById(f.EndpointId);
+                    if (s != null && s.SetAsDefault())
+                        log += (capture ? "录音" : "播放") + "默认设备已修复为当前耳机；";
+                }
+                catch { }
+                finally { if (s != null) s.Dispose(); }
+            }
+            return log;
+        }
+
         public static AudioSession OpenById(string endpointId)
         {
             if (string.IsNullOrEmpty(endpointId)) return null;

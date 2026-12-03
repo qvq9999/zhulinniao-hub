@@ -50,6 +50,36 @@ namespace ZhubHub
                     RepairEngine.RunChild(args[i + 1], args[i + 2]);
                     return;
                 }
+                if (args[i] == "--setdefault" && i + 1 < args.Length)
+                {
+                    // 把当前耳机端点重设为系统默认播放/录音设备（端点重枚举后旧默认会失效，导致录音/播放没声音）
+                    string outp = args[i + 1];
+                    var sb2 = new System.Text.StringBuilder();
+                    try
+                    {
+                        FxStore rf = FxStore.Open(false);
+                        sb2.AppendLine("render bound=" + rf.Bound + " id=" + rf.EndpointId);
+                        if (rf.Bound && rf.EndpointId != null)
+                        {
+                            AudioSession ra = AudioSession.OpenById(rf.EndpointId);
+                            sb2.AppendLine("render default=" + (ra != null && ra.SetAsDefault()));
+                            if (ra != null) ra.Dispose();
+                        }
+                        FxStore cf = FxStore.Open(true);
+                        sb2.AppendLine("capture bound=" + cf.Bound + " id=" + cf.EndpointId);
+                        if (cf.Bound && cf.EndpointId != null)
+                        {
+                            AudioSession ca = AudioSession.OpenById(cf.EndpointId);
+                            sb2.AppendLine("capture default=" + (ca != null && ca.SetAsDefault()));
+                            if (ca != null) ca.Dispose();
+                        }
+                    }
+                    catch (Exception ex) { sb2.AppendLine("ERR " + ex.Message); }
+                    sb2.AppendLine("now-render-default=" + AudioSession.GetDefaultId(0, 0));
+                    sb2.AppendLine("now-capture-default=" + AudioSession.GetDefaultId(1, 0));
+                    System.IO.File.WriteAllText(outp, sb2.ToString(), System.Text.Encoding.UTF8);
+                    return;
+                }
             }
 
             int page = 0;
@@ -108,6 +138,9 @@ namespace ZhubHub
 
             // 清理上次更新留下的安装包/残片（%TEMP%\ZhubHubUpdate），用户设置在 %APPDATA% 不受影响
             AppUpdate.CleanResidue();
+
+            // 默认播放/录音设备若还指着已失效的旧端点（重枚举后常见），会导致“没声音”，启动时自愈
+            try { AudioSession.FixStaleDefaults(); } catch { }
 
             Window win;
             Assembly asm = Assembly.GetExecutingAssembly();

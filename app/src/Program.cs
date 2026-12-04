@@ -18,6 +18,11 @@ namespace ZhubHub
             string[] args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
             {
+                if (args[i] == "--epdump" && i + 2 < args.Length)
+                {
+                    EpProbe.Run(args[i + 1], args[i + 2]);
+                    return;
+                }
                 if (args[i] == "--selftest")
                 {
                     SelfTest.Run(args[i + 1]);
@@ -48,6 +53,36 @@ namespace ZhubHub
                 if (args[i] == "--repair" && i + 2 < args.Length)
                 {
                     RepairEngine.RunChild(args[i + 1], args[i + 2]);
+                    return;
+                }
+                if (args[i] == "--linkdump" && i + 1 < args.Length)
+                {
+                    var sb3 = new System.Text.StringBuilder();
+                    try
+                    {
+                        var li = LinkProbe.Detect();
+                        sb3.AppendLine("kind=" + li.Kind);
+                        sb3.AppendLine("render=" + li.RenderId + " name=" + li.RenderName);
+                        sb3.AppendLine("capture=" + li.CaptureId + " addr=" + li.BtAddress + " battery=" + li.Battery);
+                        var ra = AudioSession.OpenById(li.RenderId);
+                        sb3.AppendLine("render alive=" + (ra != null && ra.IsAlive)
+                            + " ch=" + (ra == null ? -1 : (int)ra.ChannelCount)
+                            + " vol=" + (ra == null ? -1f : ra.GetVolume()));
+                        var fxs = FxStore.Open(false);
+                        sb3.AppendLine("fx bound=" + fxs.Bound);
+                        foreach (FxEffect fxe in FxCatalog.Create())
+                        {
+                            int ev;
+                            bool has = fxs.ReadAll().TryGetValue(fxe.EnabledKey, out ev);
+                            sb3.AppendLine("  fx " + fxe.Name + " = " + (has ? ev.ToString() : "?"));
+                        }
+                        var ca = AudioSession.OpenById(li.CaptureId);
+                        sb3.AppendLine("capture alive=" + (ca != null && ca.IsAlive)
+                            + " ch=" + (ca == null ? -1 : (int)ca.ChannelCount)
+                            + " vol=" + (ca == null ? -1f : ca.GetVolume()));
+                    }
+                    catch (Exception ex) { sb3.AppendLine("ERR " + ex); }
+                    System.IO.File.WriteAllText(args[i + 1], sb3.ToString(), System.Text.Encoding.UTF8);
                     return;
                 }
                 if (args[i] == "--setdefault" && i + 1 < args.Length)

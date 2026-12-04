@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -34,6 +34,7 @@ namespace ZhubHub
         private System.Windows.Forms.NotifyIcon _tray;
 
         private Border _pillApo, _switchMute, _pageOverlay;
+        private Border _btnRepair;
         private Border _pillUpdate;
         private TextBlock _txtUpdate, _btnCheckUpdateText, _setUpdateTip;
         private ContentControl _pageHost;
@@ -57,6 +58,7 @@ namespace ZhubHub
         private float _ovMicVol;
         private bool _ovMicMuted;
         private bool _draggingOvMic;
+        private bool _ovMicVolKnown = true;
         private Grid _ovMicTrack;
         private Border _ovMicFill, _ovMicMuteSwitch;
         private Ellipse _ovMicThumb, _ovMicMuteThumb;
@@ -65,6 +67,12 @@ namespace ZhubHub
         // 概览页麦克风语音波纹
         private Canvas _waveCanvas;
         private TextBlock _txtWaveState, _txtWavePeak;
+        private Border _pillBattery, _pillFxQuick;
+        private System.Windows.Controls.Primitives.UniformGrid _fxQuickHost;
+        private TextBlock _txtFxQuick, _txtFxQuickSub;
+        private TextBlock _txtBattery, _txtLinkKind, _txtOvBattery;
+        private DispatcherTimer _batTimer;
+        private bool _waveManualBt;
         private MicMeter _meter;
         private DispatcherTimer _meterTimer;
         private readonly List<Border> _waveBars = new List<Border>();
@@ -230,7 +238,18 @@ namespace ZhubHub
             _waveCanvas = Find<Canvas>("waveCanvas");
             _txtWaveState = Find<TextBlock>("txtWaveState");
             _txtWavePeak = Find<TextBlock>("txtWavePeak");
+            _pillBattery = Find<Border>("pillBattery");
+            _pillFxQuick = Find<Border>("pillFxQuick");
+            _fxQuickHost = Find<System.Windows.Controls.Primitives.UniformGrid>("fxQuick");
+            _txtFxQuick = Find<TextBlock>("txtFxQuick");
+            _txtFxQuickSub = Find<TextBlock>("txtFxQuickSub");
+            TextBlock lnkFxMore = Find<TextBlock>("lnkFxMore");
+            if (lnkFxMore != null) lnkFxMore.MouseLeftButtonUp += delegate { SelectNav(1); };
+            _txtBattery = Find<TextBlock>("txtBattery");
+            _txtLinkKind = Find<TextBlock>("txtLinkKind");
+            _txtOvBattery = Find<TextBlock>("txtOvBattery");
             if (_waveCanvas != null) _waveCanvas.SizeChanged += delegate { BuildWaveBars(); DrawWave(); };
+            if (_waveCanvas != null) _waveCanvas.MouseLeftButtonUp += delegate { ToggleBtMic(); };
 
             for (int i = 0; i < 5; i++)
             {
@@ -482,6 +501,7 @@ namespace ZhubHub
             if (btnSound != null) btnSound.MouseLeftButtonUp += delegate { OpenSoundPanel(); };
 
             Border btnRepair = Find<Border>("btnRepair");
+            _btnRepair = btnRepair;
             if (btnRepair != null) btnRepair.PreviewMouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; RunRepair(); };
 
             TextBlock lnkEq = Find<TextBlock>("lnkEqMore");
@@ -529,14 +549,22 @@ namespace ZhubHub
         private void ReloadOverviewMic()
         {
             if (_ovMic != null) { _ovMic.Dispose(); _ovMic = null; }
-            FxStore cap = FxStore.Open(true);
-            _ovMic = cap.Bound ? AudioSession.OpenById(cap.EndpointId) : null;
+            if (_device != null && _device.Link == LinkKind.Bluetooth && !string.IsNullOrEmpty(_device.CaptureId))
+            {
+                _ovMic = AudioSession.OpenById(_device.CaptureId);
+            }
+            else
+            {
+                FxStore cap = FxStore.Open(true);
+                _ovMic = cap.Bound ? AudioSession.OpenById(cap.EndpointId) : null;
+            }
             _ovMicVol = 0f;
             _ovMicMuted = false;
+            _ovMicVolKnown = true;
             if (_ovMic != null && _ovMic.IsAlive)
             {
                 float v = _ovMic.GetVolume();
-                if (v >= 0f) _ovMicVol = v;
+                if (v >= 0f) _ovMicVol = v; else _ovMicVolKnown = false;
                 _ovMicMuted = _ovMic.GetMute();
             }
             DrawOverviewMic();
@@ -559,7 +587,7 @@ namespace ZhubHub
             _ovMicThumb.Margin = new Thickness(left, 0, 0, 0);
             _ovMicFill.Width = Math.Max(0, left + tw / 2);
             if (_ovMicVolume != null)
-                _ovMicVolume.Text = alive ? ((int)Math.Round(_ovMicVol * 100)).ToString() : "—";
+                _ovMicVolume.Text = alive && _ovMicVolKnown ? ((int)Math.Round(_ovMicVol * 100)).ToString() : "—";
             if (_ovMicMuteSwitch != null)
                 _ovMicMuteSwitch.Background = _ovMicMuted
                     ? new SolidColorBrush(CAccent)
@@ -653,8 +681,24 @@ namespace ZhubHub
                 }
                 else
                 {
-                    FxStore cap = FxStore.Open(true);
-                    if (cap.Bound && cap.EndpointId != null) _meter = MicMeter.Start(cap.EndpointId);
+                    if (_device.Link == LinkKind.Bluetooth && !string.IsNullOrEmpty(_device.CaptureId))
+                    {
+                        // 蓝牙下持续开麦克风会把耳机从 A2DP 拉到免提单声道，默认不开，点了才检测
+                        if (!_waveManualBt)
+                        {
+                            SetWaveState("点此检测麦克风", false);
+                            if (_txtWavePeak != null) _txtWavePeak.Text = "—";
+                            if (_waveCanvas != null) _waveCanvas.Cursor = Cursors.Hand;
+                            if (_meterTimer != null) _meterTimer.Stop();
+                            return;
+                        }
+                        _meter = MicMeter.Start(_device.CaptureId);
+                    }
+                    else
+                    {
+                        FxStore cap = FxStore.Open(true);
+                        if (cap.Bound && cap.EndpointId != null) _meter = MicMeter.Start(cap.EndpointId);
+                    }
                     if (_meter == null) SetWaveState("麦克风不可用，点顶栏修复", false);
                     else if (!_meter.Active) SetWaveState(_meter.Error != null ? _meter.Error : "麦克风不可用", false);
                     else SetWaveState((_meter.SampleRate > 0 ? (_meter.SampleRate / 1000) + " kHz · 正在拾音" : "正在拾音"), true);
@@ -675,8 +719,7 @@ namespace ZhubHub
             if (_meter != null && _meter.Active) level = _meter.Take();
             // 开方压缩，弱信号也能看出起伏
             float norm = (float)Math.Min(1.0, Math.Sqrt(level) * 2.2);
-            _waveHist.Add(norm);
-            if (_waveHist.Count > _waveBars.Count && _waveBars.Count > 0) _waveHist.RemoveAt(0);
+            _waveHist.Add(norm);            if (_waveHist.Count > _waveBars.Count && _waveBars.Count > 0) _waveHist.RemoveAt(0);
             DrawWave();
             if (_txtWavePeak != null)
                 _txtWavePeak.Text = level < 0.0005f ? "—" : Math.Round(20 * Math.Log10(level)).ToString("0") + " dB";
@@ -701,11 +744,46 @@ namespace ZhubHub
         {
             if (_meterTimer != null) _meterTimer.Stop();
             if (_meter != null) { try { _meter.Dispose(); } catch { } _meter = null; }
+            _waveManualBt = false;
             _waveHist.Clear();
             _waveSilentTicks = 0;
             DrawWave();
             if (_txtWavePeak != null) _txtWavePeak.Text = "—";
             SetWaveState(_device != null && _device.Present ? "待检测" : "耳机未连接", false);
+        }
+
+        // 蓝牙下按需检测麦克风：只在用户点击时开 HFP 采集，避免一直占着麦克风把耳机压成免提音质
+        private void ToggleBtMic()
+        {
+            if (!IsBluetooth() || _waveCanvas == null) return;
+            bool running = _meter != null && _meter.Active;
+            if (_waveManualBt || running)
+            {
+                if (_meter != null) { try { _meter.Dispose(); } catch { } _meter = null; }
+                _waveManualBt = false;
+                _waveHist.Clear();
+                _waveSilentTicks = 0;
+                DrawWave();
+                if (_txtWavePeak != null) _txtWavePeak.Text = "—";
+                SetWaveState("点此检测麦克风", false);
+                // 关掉采集后耳机会切回 A2DP，端点音量会重新协商，稍后重读一次
+                var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+                t.Tick += delegate { t.Stop(); ReloadAudio(); };
+                t.Start();
+                return;
+            }
+
+            if (string.IsNullOrEmpty(_device.CaptureId)) { SetWaveState("没有可用的蓝牙麦克风", false); return; }
+            _waveManualBt = true;
+            _meter = MicMeter.Start(_device.CaptureId);
+            if (_meter == null || !_meter.Active)
+            {
+                _waveManualBt = false;
+                SetWaveState(_meter != null && _meter.Error != null ? _meter.Error : "麦克风不可用", false);
+                return;
+            }
+            SetWaveState((_meter.SampleRate > 0 ? (_meter.SampleRate / 1000) + " kHz · 免提拾音" : "免提拾音"), true);
+            if (_meterTimer != null && !_meterTimer.IsEnabled) _meterTimer.Start();
         }
 
         private void Refresh()
@@ -747,13 +825,23 @@ namespace ZhubHub
         private void ReloadAudio()
         {
             if (_audio != null) { _audio.Dispose(); _audio = null; }
-            // 只认挂在 C-Media 音效上的那只耳机端点，绝不回退到系统默认设备，
-            // 否则会去改扬声器/HDMI 的音量。
-            FxStore renderFx = FxStore.Open(false);
             bool present = _device != null && _device.Present;
-            _audio = (present && renderFx.Bound && renderFx.EndpointId != null)
-                ? AudioSession.OpenById(renderFx.EndpointId)
-                : null;
+            bool bluetooth = present && _device.Link == LinkKind.Bluetooth;
+
+            if (bluetooth)
+            {
+                // 蓝牙模式：直接挂到当前出声的 A2DP 端点，音量/静音走它自己的端点音量
+                if (!string.IsNullOrEmpty(_device.RenderId)) _audio = AudioSession.OpenById(_device.RenderId);
+            }
+            else
+            {
+                // USB / 2.4G：只认挂在 C-Media 音效上的那只耳机端点，绝不回退到系统默认设备，
+                // 否则会去改扬声器/HDMI 的音量。
+                FxStore renderFx = FxStore.Open(false);
+                _audio = (present && renderFx.Bound && renderFx.EndpointId != null)
+                    ? AudioSession.OpenById(renderFx.EndpointId)
+                    : null;
+            }
             _hasAudio = _audio != null && _audio.IsAlive;
 
             if (_hasAudio)
@@ -761,11 +849,14 @@ namespace ZhubHub
                 float v = _audio.GetVolume();
                 if (v >= 0f) _volume = v;
                 _mute = _audio.GetMute();
-                if (_txtFormat != null) _txtFormat.Text = _audio.ChannelCount + " 声道 · 耳机端点";
+                if (_txtFormat != null)
+                    _txtFormat.Text = _audio.ChannelCount + " 声道 · " + (bluetooth ? "蓝牙 A2DP" : "耳机端点");
             }
             else if (_txtFormat != null)
             {
-                _txtFormat.Text = present ? "音效通道未就绪" : "耳机未连接";
+                if (!present) _txtFormat.Text = "耳机未连接";
+                else if (bluetooth) _txtFormat.Text = "蓝牙端点未就绪";
+                else _txtFormat.Text = "音效通道未就绪";
                 // 设备在位但端点暂时取不到（多为切换音效重启音频服务的瞬间），稍后重挂一次
                 if (present && !_audioRetryPending) ScheduleAudioRetry();
             }
@@ -797,6 +888,77 @@ namespace ZhubHub
                 }
             }
 
+            DrawFxQuick();
+        }
+
+        // 概览页的音效快捷卡：每个音效一个按钮，点一下开、再点关
+        private void DrawFxQuick()
+        {
+            bool usable = !IsBluetooth();
+            int on = 0;
+            for (int i = 0; i < _effects.Count; i++) if (_effects[i].Enabled) on++;
+
+            if (_txtFxQuick != null)
+            {
+                _txtFxQuick.Text = usable ? (on + " / " + _effects.Count + " 开启") : "蓝牙下不可用";
+                _txtFxQuick.Foreground = new SolidColorBrush(!usable ? CMuted : (on > 0 ? CAccent : CMuted));
+            }
+            if (_pillFxQuick != null)
+                _pillFxQuick.Background = new SolidColorBrush(usable && on > 0 ? CAccentSoft : Color.FromRgb(0xF2, 0xF3, 0xF5));
+            if (_txtFxQuickSub != null)
+                _txtFxQuickSub.Text = usable
+                    ? (on > 0 ? "已开启 " + on + " 项 · 点亮的按钮再点一下关闭" : "点一下开启，再点关闭")
+                    : "蓝牙链路没有电脑端音效，接回 2.4G 接收器后可用";
+
+            if (_fxQuickHost == null) return;
+            _fxQuickHost.Children.Clear();
+            for (int i = 0; i < _effects.Count; i++)
+            {
+                FxEffect fx = _effects[i];
+                bool active = fx.Enabled;
+
+                var b = new Border();
+                b.CornerRadius = new CornerRadius(8);
+                b.Padding = new Thickness(8, 7, 8, 7);
+                b.Margin = new Thickness(0, 0, 6, 6);
+                b.Cursor = usable ? Cursors.Hand : Cursors.Arrow;
+                b.Background = new SolidColorBrush(active ? CAccentSoft : Color.FromRgb(0xF7, 0xF8, 0xFA));
+                b.BorderThickness = new Thickness(1);
+                b.BorderBrush = new SolidColorBrush(active ? Color.FromRgb(0xE8, 0xC3, 0xBE) : Color.FromRgb(0xED, 0xEF, 0xF2));
+
+                var t = new TextBlock();
+                t.Text = fx.Name;
+                t.FontSize = 11;
+                t.TextTrimming = TextTrimming.CharacterEllipsis;
+                t.TextAlignment = TextAlignment.Center;
+                t.Foreground = new SolidColorBrush(active ? CAccent : CFg);
+                if (active) t.FontWeight = FontWeights.SemiBold;
+                b.Child = t;
+
+                FxEffect cur = fx;
+                b.MouseLeftButtonUp += delegate { ToggleFxOne(cur); };
+                if (!usable) b.Opacity = 0.45;
+                _fxQuickHost.Children.Add(b);
+            }
+        }
+
+        // 单个音效开关：写入驱动后刷新概览卡片与音效页，两边保持同步
+        private void ToggleFxOne(FxEffect fx)
+        {
+            if (fx == null || IsBluetooth()) return;
+            if (_fx == null || !_fx.Bound)
+            {
+                MessageBox.Show("音效通道还没绑定，先在顶栏点「修复音效」，修好后再开。",
+                    "竹林鸟朱雀 Hub", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            bool want = !fx.Enabled;
+            if (!WriteFx(fx, fx.EnabledKey, want ? 1 : 0)) return;
+            fx.Enabled = want;
+
+            ReloadFx();
+            RefreshFxRows();
         }
 
         private void SetVolumeFromX(double x)
@@ -825,26 +987,95 @@ namespace ZhubHub
             DrawVolume();
         }
 
+        private bool IsBluetooth()
+        {
+            return _device != null && _device.Present && _device.Link == LinkKind.Bluetooth;
+        }
+
+        private string LinkText()
+        {
+            if (_device == null || !_device.Present) return "未连接";
+            if (_device.Link == LinkKind.Bluetooth) return "蓝牙";
+            return "2.4G";
+        }
+
+        private void DrawBattery()
+        {
+            if (_pillBattery == null || _txtBattery == null) return;
+            if (!IsBluetooth())
+            {
+                _pillBattery.Visibility = Visibility.Collapsed;
+                if (_txtOvBattery != null) _txtOvBattery.Text = "—";
+                return;
+            }
+            _pillBattery.Visibility = Visibility.Visible;
+            int b = _device.Battery;
+            if (b < 0)
+            {
+                _pillBattery.Background = new SolidColorBrush(Color.FromRgb(0xF2, 0xF3, 0xF5));
+                _txtBattery.Text = "电量 —";
+                if (_txtOvBattery != null) _txtOvBattery.Text = "未读取";
+                _txtBattery.Foreground = new SolidColorBrush(CFaint);
+                return;
+            }
+            bool low = b <= 20;
+            _pillBattery.Background = new SolidColorBrush(low ? CAccentSoft : Color.FromRgb(0xEA, 0xF2, 0xED));
+            _txtBattery.Text = "电量 " + b + "%";
+            if (_txtOvBattery != null) _txtOvBattery.Text = b + "%";
+            _txtBattery.Foreground = new SolidColorBrush(low ? CAccent : CGreen);
+        }
+
+        private void StartBatteryWatch()
+        {
+            if (_batTimer == null)
+            {
+                _batTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(45) };
+                _batTimer.Tick += delegate
+                {
+                    if (!IsBluetooth())
+                    {
+                        if (_batTimer != null) _batTimer.Stop();
+                        return;
+                    }
+                    int b = LinkProbe.ReadBattery(_device.BtAddress);
+                    if (b >= 0 && b != _device.Battery)
+                    {
+                        _device.Battery = b;
+                        DrawBattery();
+                    }
+                };
+            }
+            if (!_batTimer.IsEnabled) _batTimer.Start();
+        }
+
         private void ApplyDevice()
         {
             bool present = _device != null && _device.Present;
+            bool bt = IsBluetooth();
             if (present)
             {
                 _txtDeviceName.Text = _device.Name;
-                _txtDeviceStatus.Text = "USB 连接 · 音频端点就绪";
+                _txtDeviceStatus.Text = bt ? "蓝牙连接 · 音频走 A2DP"
+                    : "2.4G 连接 · 接收器音频端点就绪";
                 _dotDevice.Fill = new SolidColorBrush(CGreen);
-                _txtHeaderSub.Text = _device.Name + " · USB 已连接";
+                _txtHeaderSub.Text = _device.Name + " · " + LinkText() + " 连接";
                 _txtDeviceId.Text = ShortId(_device.InstanceId);
             }
             else
             {
                 _txtDeviceName.Text = "未检测到耳机";
-                _txtDeviceStatus.Text = "请插入 USB 耳机后重试";
+                _txtDeviceStatus.Text = "请连接耳机后重试";
                 _dotDevice.Fill = new SolidColorBrush(Color.FromRgb(0xC4, 0xC8, 0xCC));
                 _txtHeaderSub.Text = "未检测到竹林鸟设备";
                 _txtDeviceId.Text = "—";
             }
             _txtDriver.Text = _device != null ? _device.DriverVersion : "—";
+            if (_txtLinkKind != null) _txtLinkKind.Text = !present ? "—" : (bt ? "蓝牙" : "2.4G 接收器");
+
+            DrawBattery();
+            if (bt) StartBatteryWatch();
+            // 蓝牙链路没有 C-Media 音效可修，隐藏顶栏修复入口避免误点
+            if (_btnRepair != null) _btnRepair.Visibility = bt ? Visibility.Collapsed : Visibility.Visible;
 
             BuildOverviewEq();
         }
@@ -852,7 +1083,10 @@ namespace ZhubHub
         private void RefreshOverviewEqSub()
         {
             TextBlock eqSub = Find<TextBlock>("txtEqSub");
-            if (eqSub != null) eqSub.Text = "10 段 · " + _settings.EqPreset + (_eqOn ? "" : " · 已关闭");
+            if (eqSub == null) return;
+            eqSub.Text = IsBluetooth()
+                ? "蓝牙模式 · 不可用"
+                : "10 段 · " + _settings.EqPreset + (_eqOn ? "" : " · 已关闭");
         }
 
         private void BuildOverviewEq()
@@ -861,6 +1095,7 @@ namespace ZhubHub
             System.Windows.Controls.Primitives.UniformGrid host = Find<System.Windows.Controls.Primitives.UniformGrid>("eqQuick");
             if (host == null) return;
             host.Children.Clear();
+            bool bt = IsBluetooth();
 
             for (int i = 0; i < EqOfficial.Count; i++)
             {
@@ -871,7 +1106,7 @@ namespace ZhubHub
                 b.CornerRadius = new CornerRadius(8);
                 b.Padding = new Thickness(8, 7, 8, 7);
                 b.Margin = new Thickness(0, 0, 6, 6);
-                b.Cursor = Cursors.Hand;
+                b.Cursor = bt ? Cursors.Arrow : Cursors.Hand;
                 b.Background = new SolidColorBrush(active ? CAccentSoft : Color.FromRgb(0xF7, 0xF8, 0xFA));
                 b.BorderThickness = new Thickness(1);
                 b.BorderBrush = new SolidColorBrush(active ? Color.FromRgb(0xE8, 0xC3, 0xBE) : Color.FromRgb(0xED, 0xEF, 0xF2));
@@ -887,8 +1122,10 @@ namespace ZhubHub
 
                 b.MouseLeftButtonUp += delegate
                 {
+                    if (bt) return;
                     ApplyEqPreset(idx);
                 };
+                if (bt) b.Opacity = 0.45;
                 host.Children.Add(b);
             }
         }
@@ -904,6 +1141,16 @@ namespace ZhubHub
                 _pillApo.Background = new SolidColorBrush(Color.FromRgb(0xF2, 0xF3, 0xF5));
                 _dotApo.Fill = new SolidColorBrush(Color.FromRgb(0xC4, 0xC8, 0xCC));
                 _txtApo.Text = "等待设备连接";
+                _txtApo.Foreground = new SolidColorBrush(CMuted);
+                return;
+            }
+
+            if (IsBluetooth())
+            {
+                // 蓝牙链路走系统 A2DP，C-Media 的电脑端音效/均衡器接不上去
+                _pillApo.Background = new SolidColorBrush(Color.FromRgb(0xF2, 0xF3, 0xF5));
+                _dotApo.Fill = new SolidColorBrush(Color.FromRgb(0xC4, 0xC8, 0xCC));
+                _txtApo.Text = "蓝牙模式 · 音效不可用";
                 _txtApo.Foreground = new SolidColorBrush(CMuted);
                 return;
             }
@@ -926,17 +1173,27 @@ namespace ZhubHub
         private static string ShortId(string id)
         {
             if (string.IsNullOrEmpty(id)) return "—";
+            if (id.StartsWith("蓝牙", StringComparison.Ordinal)) return id;
             int v = id.IndexOf("VID_", StringComparison.OrdinalIgnoreCase);
             int p = id.IndexOf("PID_", StringComparison.OrdinalIgnoreCase);
-            if (v >= 0 && p > v)
+            if (v >= 0)
             {
-                int end = id.IndexOfAny(new[] { '&', '\\' }, p);
-                string pid = end > p ? id.Substring(p, end - p) : id.Substring(p);
-                int amp = pid.IndexOf('&');
-                string clean = amp > 0 ? pid.Substring(0, amp) : pid;
-                return "VID_0D8C · " + clean;
+                string vid = Token(id, v + 4);
+                string pid = p > v ? Token(id, p + 4) : "";
+                if (vid.Length > 0 && pid.Length > 0) return "VID_" + vid + " · PID_" + pid;
+                if (vid.Length > 0) return "VID_" + vid;
             }
             return id.Length > 24 ? id.Substring(0, 24) : id;
+        }
+
+        // 取 "VID_" / "PID_" 后面直到 & 或 \ 的部分（同款不同批次 PID 也能正常显示）
+        private static string Token(string s, int start)
+        {
+            if (start >= s.Length) return "";
+            int end = start;
+            while (end < s.Length && s[end] != '&' && s[end] != '\\') end++;
+            string v = s.Substring(start, end - start);
+            return v.Length > 8 ? v.Substring(0, 8) : v;
         }
 
         private void DrawVolume()
@@ -1007,7 +1264,7 @@ namespace ZhubHub
                 _pageOverlay.Visibility = Visibility.Collapsed;
                 _pageHost.Content = null;
                 bool present = _device != null && _device.Present;
-                _txtHeaderSub.Text = present ? _device.Name + " · USB 已连接" : "未检测到竹林鸟设备";
+                _txtHeaderSub.Text = present ? _device.Name + " · " + LinkText() + " 连接" : "未检测到竹林鸟设备";
                 if (_win.IsVisible) StartWave();
                 return;
             }
@@ -1047,6 +1304,55 @@ namespace ZhubHub
             }
         }
 
+        // 蓝牙模式下把整页替换成一张说明卡（这些页面的写入通道在蓝牙链路下走不通）
+        private void ShowBluetoothOnlyCard(Grid root, string title, string body)
+        {
+            if (root == null) return;
+            root.Children.Clear();
+            root.ColumnDefinitions.Clear();
+
+            var card = new Border();
+            card.Background = Brushes.White;
+            card.CornerRadius = new CornerRadius(14);
+            card.BorderThickness = new Thickness(1);
+            card.BorderBrush = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEB));
+            card.Padding = new Thickness(26, 24, 26, 24);
+            card.VerticalAlignment = VerticalAlignment.Top;
+
+            var sp = new StackPanel();
+            var t = new TextBlock();
+            t.Text = title;
+            t.FontSize = 15;
+            t.FontWeight = FontWeights.SemiBold;
+            t.Foreground = new SolidColorBrush(CFg);
+            sp.Children.Add(t);
+
+            var tag = new Border();
+            tag.Background = new SolidColorBrush(CAccentSoft);
+            tag.CornerRadius = new CornerRadius(8);
+            tag.Padding = new Thickness(7, 2, 7, 2);
+            tag.HorizontalAlignment = HorizontalAlignment.Left;
+            tag.Margin = new Thickness(0, 10, 0, 0);
+            var tagText = new TextBlock();
+            tagText.Text = "蓝牙模式";
+            tagText.FontSize = 10.5;
+            tagText.Foreground = new SolidColorBrush(CAccent);
+            tag.Child = tagText;
+            sp.Children.Add(tag);
+
+            var b = new TextBlock();
+            b.Text = body;
+            b.FontSize = 12;
+            b.Foreground = new SolidColorBrush(CMuted);
+            b.TextWrapping = TextWrapping.Wrap;
+            b.LineHeight = 20;
+            b.Margin = new Thickness(0, 12, 0, 0);
+            sp.Children.Add(b);
+
+            card.Child = sp;
+            root.Children.Add(card);
+        }
+
         // 页面载入后统一去掉焦点虚线框：滚动区不可聚焦，所有元素不画 FocusVisual
         private static void KillFocusVisuals(DependencyObject root)
         {
@@ -1063,6 +1369,13 @@ namespace ZhubHub
         // ================= 音效页 =================
         private void WireFx(FrameworkElement page)
         {
+            if (IsBluetooth())
+            {
+                ShowBluetoothOnlyCard(page as Grid,
+                    "音效在蓝牙模式下不可用",
+                    "蓝牙音频走系统 A2DP，电脑端的 C-Media 音效没法作用到耳机上。\n接回 2.4G 接收器时会自动恢复，原来的音效设置不会丢。");
+                return;
+            }
             var list = page.FindName("fxList") as StackPanel;
             var banner = page.FindName("fxBanner") as Border;
             var bannerTitle = page.FindName("fxBannerTitle") as TextBlock;
@@ -1078,15 +1391,28 @@ namespace ZhubHub
                 banner.Visibility = bound ? Visibility.Collapsed : Visibility.Visible;
                 if (!bound)
                 {
-                    bool installed = _device != null && _device.ApoInstalled;
-                    if (bannerTitle != null) bannerTitle.Text = installed ? "音效通道未绑定" : "音效组件未安装";
-                    if (bannerText != null)
-                        bannerText.Text = installed
-                            ? "驱动组件在本机，但当前播放端点没挂载音效。点右侧修复，注册后这里会变成可调。"
-                            : "本机没有找到 C-Media 音效组件，需要先安装驱动包。";
+                    if (IsBluetooth())
+                    {
+                        if (bannerTitle != null) bannerTitle.Text = "蓝牙模式不支持音效";
+                        if (bannerText != null)
+                            bannerText.Text = "蓝牙链路走系统 A2DP，C-Media 的电脑端音效接不上去。接回 2.4G 接收器时会自动恢复。";
+                    }
+                    else
+                    {
+                        bool installed = _device != null && _device.ApoInstalled;
+                        if (bannerTitle != null) bannerTitle.Text = installed ? "音效通道未绑定" : "音效组件未安装";
+                        if (bannerText != null)
+                            bannerText.Text = installed
+                                ? "驱动组件在本机，但当前播放端点没挂载音效。点右侧修复，注册后这里会变成可调。"
+                                : "本机没有找到 C-Media 音效组件，需要先安装驱动包。";
+                    }
                 }
             }
-            if (btnFix != null) btnFix.MouseLeftButtonUp += delegate { RunRepair(); };
+            if (btnFix != null)
+            {
+                btnFix.Visibility = IsBluetooth() ? Visibility.Collapsed : Visibility.Visible;
+                btnFix.MouseLeftButtonUp += delegate { RunRepair(); };
+            }
 
             if (count != null)
             {
@@ -1133,6 +1459,8 @@ namespace ZhubHub
                 _fxCountText.Text = bound ? (on + " / " + src.Count + " 已启用") : "未绑定";
                 if (_fxPageIndex == 3) _fxCountText.Text = bound ? (on + " / " + src.Count + " 已启用") : "未绑定";
             }
+
+            DrawFxQuick();
 
             if (sc != null && _fxPageRoot != null)
             {
@@ -1448,6 +1776,15 @@ namespace ZhubHub
 
         private void WireEq(FrameworkElement page)
         {
+            // 蓝牙链路没有 C-Media 音效通道，整页换成说明，避免拖动推子后弹“写入未生效”
+            if (IsBluetooth())
+            {
+                ShowBluetoothOnlyCard(page as Grid,
+                    "均衡器在蓝牙模式下不可用",
+                    "蓝牙音频走系统 A2DP，Windows 不允许第三方写入耳机端的 EQ。\n接回 2.4G 接收器时会自动恢复，曲线和预设都还保存在本机。");
+                return;
+            }
+
             _eqAxis = page.FindName("eqAxis") as Canvas;
             _eqRules = page.FindName("eqRules") as Canvas;
             _eqBands = page.FindName("eqBands") as System.Windows.Controls.Primitives.UniformGrid;
@@ -2058,13 +2395,23 @@ namespace ZhubHub
             var fxList = page.FindName("micFxList") as StackPanel;
             var btnFix = page.FindName("btnMicFix") as Border;
 
+            bool btMic = IsBluetooth();
             if (_mic != null) { _mic.Dispose(); _mic = null; }
-            FxStore capFx = FxStore.Open(true);
-            // 同样只认这只耳机的录音端点，不改系统默认麦克风
-            _mic = capFx.Bound ? AudioSession.OpenById(capFx.EndpointId) : null;
+            if (_device != null && _device.Link == LinkKind.Bluetooth && !string.IsNullOrEmpty(_device.CaptureId))
+            {
+                _mic = AudioSession.OpenById(_device.CaptureId);
+            }
+            else
+            {
+                FxStore capFx = FxStore.Open(true);
+                // 同样只认这只耳机的录音端点，不改系统默认麦克风
+                _mic = capFx.Bound ? AudioSession.OpenById(capFx.EndpointId) : null;
+            }
 
             if (name != null)
-                name.Text = (_device != null && _device.Present) ? _device.Name : "未检测到麦克风";
+                name.Text = (_device != null && _device.Present)
+                    ? _device.Name + (IsBluetooth() ? "（蓝牙免提）" : "")
+                    : "未检测到麦克风";
 
             float mv = 0f;
             bool muted = false;
@@ -2137,12 +2484,27 @@ namespace ZhubHub
                 };
             }
 
+            if (btnFix != null)
+            {
+                if (IsBluetooth()) btnFix.Visibility = Visibility.Collapsed;
+            }
+            if (btMic && fxCount != null)
+            {
+                // 蓝牙下这组开关作用不到 HFP 通道，整卡置灰，避免点了没反应
+                DependencyObject d = fxCount;
+                while (d != null && !(d is Border)) d = VisualTreeHelper.GetParent(d);
+                Border card = d as Border;
+                if (card != null) { card.IsEnabled = false; card.Opacity = 0.55; }
+            }
+
             ReloadFx();
             bool bound = _fxCap != null && _fxCap.Bound;
             if (fxText != null)
-                fxText.Text = bound
-                    ? "录音端点的音效通道已绑定，下面的开关直接作用在麦克风上。"
-                    : "录音端点未绑定音效通道，下面的开关暂时不会生效，可先点「修复音效通道」。";
+                fxText.Text = btMic
+                    ? "蓝牙模式下麦克风走 HFP 免提通道，这里的降噪/音效开关不生效；音量与静音仍可正常调节。"
+                    : (bound
+                        ? "录音端点的音效通道已绑定，下面的开关直接作用在麦克风上。"
+                        : "录音端点未绑定音效通道，下面的开关暂时不会生效，可先点「修复音效通道」。");
 
             if (fxCount != null)
             {
@@ -2178,13 +2540,20 @@ namespace ZhubHub
             var fmt = page.FindName("devFormat") as TextBlock;
             var apo = page.FindName("devApo") as TextBlock;
             var drvPath = page.FindName("devDriverPath") as TextBlock;
+            var rowBattery = page.FindName("rowBattery") as Grid;
+            var battery = page.FindName("devBattery") as TextBlock;
             var mgr = page.FindName("btnDevMgr") as Border;
             var snd = page.FindName("btnDevSound") as Border;
 
             bool present = _device != null && _device.Present;
+            bool bt = IsBluetooth();
             if (name != null) name.Text = present ? _device.Name : "未检测到耳机";
-            if (sub != null) sub.Text = present ? "USB 连接正常" : "请插入 USB 耳机后重试";
-            if (badgeText != null) badgeText.Text = present ? "已连接" : "未连接";
+            if (sub != null)
+                sub.Text = !present ? "请连接耳机后重试"
+                    : (bt ? "蓝牙连接 · 音频走 A2DP，音效不可用"
+                        : "2.4G 无线连接 · 接收器音频正常");
+            if (badgeText != null)
+                badgeText.Text = !present ? "未连接" : (bt ? "蓝牙" : "2.4G");
             if (badge != null)
             {
                 badge.Background = new SolidColorBrush(present ? Color.FromRgb(0xEA, 0xF2, 0xED) : Color.FromRgb(0xF2, 0xF3, 0xF5));
@@ -2192,12 +2561,19 @@ namespace ZhubHub
             }
 
             if (id != null) id.Text = present ? ShortId(_device.InstanceId) : "—";
-            if (iface != null) iface.Text = "USB Audio (UAC)";
+            if (iface != null)
+                iface.Text = !present ? "—"
+                    : (bt ? "Bluetooth A2DP / HFP" : "USB 音频（2.4G 接收器）");
             if (drv != null) drv.Text = _device != null ? _device.DriverVersion : "—";
             if (fmt != null) fmt.Text = (_audio != null && _audio.IsAlive) ? _audio.ChannelCount + " 声道" : "—";
             if (apo != null)
-                apo.Text = (_device != null && _device.ApoBound) ? "已绑定"
-                    : ((_device != null && _device.ApoInstalled) ? "未绑定" : "未安装");
+                apo.Text = bt ? "蓝牙下不可用"
+                    : ((_device != null && _device.ApoBound) ? "已绑定"
+                        : ((_device != null && _device.ApoInstalled) ? "未绑定" : "未安装"));
+
+            if (rowBattery != null) rowBattery.Visibility = bt ? Visibility.Visible : Visibility.Collapsed;
+            if (battery != null && bt)
+                battery.Text = _device.Battery >= 0 ? _device.Battery + "%" : "读取中…";
 
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string dll = IOPath.GetFullPath(IOPath.Combine(baseDir, @"..\..\driver\apo\CmApoIce.dll"));

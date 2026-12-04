@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -22,6 +22,7 @@ namespace ZhubHub
         public string EqCustomName = "我的曲线";
         public string EqCustomGains = "0,0,0,0,0,0,0,0,0,0";
         public bool EqOn = true;
+        // 音效总开关关掉前哪些项是开着的（按 _effects 顺序的 0/1 串）
         // 下载镜像策略：auto / manual / custom
         public string MirrorMode = "auto";
         public string MirrorManual = "";

@@ -37,6 +37,10 @@
             <TextBlock Text="端点格式" FontSize="12" Foreground="#5F666C"/>
             <TextBlock x:Name="devFormat" Text="—" FontSize="12" Foreground="#181B1E" HorizontalAlignment="Right"/>
           </Grid>
+          <Grid x:Name="rowBattery" Margin="0,0,0,10" Visibility="Collapsed">
+            <TextBlock Text="耳机电量" FontSize="12" Foreground="#5F666C"/>
+            <TextBlock x:Name="devBattery" Text="—" FontSize="12" Foreground="#C33B2E" HorizontalAlignment="Right"/>
+          </Grid>
           <Grid Margin="0,0,0,10">
             <TextBlock Text="音效通道" FontSize="12" Foreground="#5F666C"/>
             <TextBlock x:Name="devApo" Text="—" FontSize="12" Foreground="#181B1E" HorizontalAlignment="Right"/>

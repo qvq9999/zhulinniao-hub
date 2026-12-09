@@ -3,7 +3,7 @@
 竹林鸟朱雀 ZG3 / C-Media CM002X1 原版驱动面板（Xear 方案）的**开源第三方重构版**：只重做界面与交互，音效 / 均衡器 / 麦克风的读写口径与原版对齐，参数写在驱动自带的 APO 属性存储里，与官方面板共用同一份配置。
 
 > 当前实现：**原生 WPF**（.NET Framework 4.8，系统 `csc.exe` 零第三方依赖编译），单进程，约 220 KB。
-> 最新版本 **v2.0.5**；Release 版本线为 `… → v2.0.4 → v2.0.5（最新）`。
+> 最新版本 **v2.0.6**；Release 版本线为 `… → v2.0.4 → v2.0.5 → v2.0.6（最新）`。
 > 本项目为非官方重构，与竹林鸟官方无隶属关系。
 
 ## 功能
@@ -20,26 +20,13 @@
 - **在线更新**：每次启动自动检查新版本；多镜像测速选最快（自动模式）或直接用所选源（手动 / 自定义），**后台静默下载**（关弹窗也继续），更新弹窗内实时显示进度与速度，下好一键安装；新版启动时自动清理下载残留；**用户设置完整保留**。
 - **窗口 / 托盘**：任意空白处按住拖动，四边四角缩放；最小化收进托盘，单击恢复；重复启动只唤起已运行实例。
 
-## 界面
-
-概览：设备卡（名称 / 2.4G 或蓝牙 / 电量）、均衡器快捷预设、6 个音效快捷开关、播放音量，右上角麦克风卡内含电平波纹、音量与静音。
-
-![概览](docs/screenshots/overview.png)
-
-| 音效 | 均衡器 |
-| --- | --- |
-| ![音效](docs/screenshots/fx.png) | ![均衡器](docs/screenshots/eq.png) |
-
-| 麦克风 | 设置 |
-| --- | --- |
-| ![麦克风](docs/screenshots/mic.png) | ![设置](docs/screenshots/settings.png) |
-
 ## 目录结构
 
 ```
 .
 ├── app/                  # WPF 源码（src/ + pages/ + assets/ + build.ps1）
-├── setup/                # 安装器：nsis/installer.nsi（默认）+ build-nsis.ps1；Setup.cs 为早期备用安装器
+├── app/vendor/sdk/       # 原版 SDK 放置处（CmXearSDK.dll + CEB122D4.crt，不入库）
+├── setup/                # 安装器：nsis/installer.nsi + build-nsis.ps1（唯一打包方式）
 ├── driver/               # 耳机驱动：base / apo / ext（首次安装时注册）
 ├── repair-apo.ps1        # 修复音效脚本（安装器 / 命令行备用）
 ├── 修复音效.cmd / 一键修复音效.cmd
@@ -62,7 +49,15 @@ NSIS 安装器**支持自定义安装目录**（记住上次选择）；安装�
 
 ## 生效机制说明
 
-C-Media APO 只在音频流创建时读取一次参数，运行中改注册表不会即时生效。因此切换音效 / EQ 后程序会快速重启 Windows 音频服务（约 0.5 秒）重建音频流以应用新参数；这是该驱动方案下最短的中断方式。
+音效开关 / EQ 的参数通过**原版 SDK（`CmXearSDK.dll`）**下发，与官方 XearONE 走的是同一条路：点一下即生效，不重启音频服务、不打断其它程序的声音。
+
+- 只往端点 `FxProperties` 写注册表是**不会**生效的：APO 不会重新读参数，之前「点了没反应」就是这个原因。
+- SDK 初始化顺序：`CmXearInit` → `CmActivateLicense(B46429AE-6FA2-47AB-9749-64887CCAB0AA)` → 按 `USBVendorID=0D8C / USBProductID=0x0334` + `DataFlow`（1=播放、2=录音）找到耳机端点 → `CmSetProperty(端点UID, 属性名, 值)`。
+- 随包必须带两个文件，且与 `ZhubHub.exe` 同目录：`CmXearSDK.dll` 与许可证证书 `CEB122D4.crt`（缺证书时 `CmActivateLicense` 返回 2 LicenseError，所有属性读写都会被拒）。
+- 这两个文件是 C-Media 原厂文件，仓库不存二进制。`app\build.ps1` 会按顺序查找并拷到 `app\bin\`：① `app\vendor\sdk\`；② 环境变量 `ZHUB_XEAR_SRC` 指向的原版 UI 目录；③ 原版默认目录 `D:\ZHUAUDIO HUB (CM002X1)\UI`。手动放置：把原版 `UI\CmXearSDK.dll` 与 `UI\CEB122D4.crt` 复制到 `app\vendor\sdk\`。
+- 补充说明：`cmjokkoo.dll` / `cmhidra.dll` 那条 HID 通道不适用本机型（`CmGetDevice` 取不到设备），走的是 `CmXearSDK` 的 APO 属性通道。
+- SDK 不可用时自动退回「直接写注册表」（能保存，但不会即时生效）；`FxStore.RestartEndpointDevice()` 保留为极端情况下的兜底手段。
+
 
 ## 调试参数
 
@@ -74,3 +69,4 @@ C-Media APO 只在音频流创建时读取一次参数，运行中改注册表�
 - 设备识别按**硬件 ID**（2.4G 接收器 `VID_0D8C&PID_0334`、蓝牙侧耳机端 VID/PID）判定，不绑定某一只耳机的序列号或蓝牙地址：同款的其它机器装上去一样能识别；用户改过设备名时也认，实在认不出才退回名字关键字和 C-Media 芯片兜底。
 - 音效 / EQ / 麦克风参数与官方面板共用同一份 APO 配置。
 - 更新下载默认走 GitHub 加速镜像，可在设置中手动切换或自定义。
+- 安装包内置的 `CmXearSDK.dll` / `CEB122D4.crt` 版权归 C-Media / 竹林鸟所有，仅用于本机设备驱动功能，仓库不再分发这两个二进制文件。

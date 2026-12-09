@@ -1,5 +1,6 @@
-﻿# ---------- 构建产物 ----------
+# ---------- 构建产物 ----------
 app/bin/
+app/vendor/sdk/
 dist/
 setup/payload.zip
 setup/stage/

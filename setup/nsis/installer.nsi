@@ -1,4 +1,4 @@
-﻿; 竹林鸟朱雀 Hub — NSIS 安装程序
+; 竹林鸟朱雀 Hub — NSIS 安装程序
 ; 用便携版 makensis 编译（见 setup\build-nsis.ps1）
 ; 支持自定义安装目录、开始菜单/桌面快捷方式、驱动与 APO 静默安装、标准卸载项
 
@@ -7,7 +7,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !define APPNAME   "竹林鸟朱雀 Hub"
-!define APPVER    "2.0.5"
+!define APPVER    "2.0.6"
 !define PUBLISHER "zhulinniao"
 !define REGKEY    "Software\ZhubHub"
 !define UNKEY     "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZhubHub"
@@ -23,7 +23,7 @@ SetCompressorDictSize 16
 CRCCheck on
 XPStyle on
 
-VIProductVersion "2.0.5.0"
+VIProductVersion "2.0.6.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "CompanyName" "${PUBLISHER}"
 VIAddVersionKey "FileDescription" "${APPNAME} 安装程序"

@@ -79,6 +79,75 @@ namespace ZhubHub
             }
             catch (Exception ex) { log("fx_read", false, ex.Message); }
 
+            // 原版 SDK：只有经它下发，音效才会即时生效
+            try
+            {
+                bool ready = XearSdk.Ready;
+                log("sdk_init", ready, XearSdk.Describe());
+                if (ready)
+                {
+                    int err;
+                    string key = FxKeys.Key(FxKeys.SFX, 5);
+                    int v, e2;
+                    bool got = XearSdk.TryGet(false, key, out v, out e2);
+                    bool set = XearSdk.TrySet(false, key, got ? (v == 0 ? 1 : 0) : 1, out err);
+                    int v2 = -1, e3;
+                    XearSdk.TryGet(false, key, out v2, out e3);
+                    int restoreErr;
+                    XearSdk.TrySet(false, key, v, out restoreErr);
+                    log("sdk_write", got && set && v2 == (v == 0 ? 1 : 0),
+                        "动态低频 " + v + " -> " + v2 + " -> 复原 err=" + restoreErr);
+                }
+            }
+            catch (Exception ex) { log("sdk_init", false, ex.Message); }
+
+            // 9 个音效开关：走界面同一条写入路径（FxStore.Write → SDK），开→回读→复原
+            try
+            {
+                var renderKeys = new[]
+                {
+                    FxKeys.Key(FxKeys.SurroundHP, 0),
+                    FxKeys.Key(FxKeys.SurroundMax, 0),
+                    FxKeys.Key(FxKeys.SFX, 0),
+                    FxKeys.Key(FxKeys.SFX, 5),
+                    FxKeys.Key(FxKeys.SFX, 9),
+                    FxKeys.Key(FxKeys.SFX, 2),
+                    FxKeys.Key(FxKeys.EQ, 0),
+                };
+                var captureKeys = new[]
+                {
+                    FxKeys.Key(FxKeys.MicNr, 0),
+                    FxKeys.Key(FxKeys.MicVoice, 2),
+                };
+
+                bool all = true;
+                var detail = new StringBuilder();
+                foreach (var side in new[] { new { Cap = false, Keys = renderKeys }, new { Cap = true, Keys = captureKeys } })
+                {
+                    FxStore st = FxStore.Open(side.Cap);
+                    foreach (string key in side.Keys)
+                    {
+                        int before = 0, e1;
+                        if (!XearSdk.TryGet(side.Cap, key, out before, out e1)) before = 0;
+                        int target = before == 0 ? 1 : 0;
+
+                        string err1, err2;
+                        bool ok1 = st.Write(key, target, out err1);
+                        int mid = -1, e2;
+                        bool got = XearSdk.TryGet(side.Cap, key, out mid, out e2);
+                        bool ok2 = st.Write(key, before, out err2);
+                        int after = -1, e3;
+                        XearSdk.TryGet(side.Cap, key, out after, out e3);
+
+                        bool good = ok1 && ok2 && got && mid == target && after == before;
+                        if (!good) all = false;
+                        detail.Append((good ? "" : "✗") + key.Split(',')[1] + ":" + before + "→" + mid + "→" + after + " ");
+                    }
+                }
+                log("fx_all_switches", all, detail.ToString().Trim());
+            }
+            catch (Exception ex) { log("fx_all_switches", false, ex.Message); }
+
             try
             {
                 FxStore fx = FxStore.Open(false);

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -62,11 +62,14 @@ namespace ZhubHub
         public string EndpointId;
         public string EndpointGuid;
         public bool Bound;
+        /// <summary>true = 录音（麦克风）端点，false = 播放（耳机）端点。</summary>
+        public bool Capture;
 
         /// <summary>自动找到挂了 C-Media 音效的端点。</summary>
         public static FxStore Open(bool capture)
         {
             var s = new FxStore();
+            s.Capture = capture;
             string root = capture ? FxKeys.CaptureRoot : FxKeys.RenderRoot;
             string probe = capture ? FxKeys.CtxMFX : FxKeys.CtxSFX;
 
@@ -165,11 +168,9 @@ namespace ZhubHub
         }
 
         /// <summary>
-        /// C-Media 的 APO 只在音频流创建时读取一次参数，运行中改注册表不会即时生效（已实测确认不轮询）。
-        /// 重启 Windows 音频服务可强制所有音频流重建并重新加载 APO，从而应用新参数；
-        /// 此方式不受驱动“等待重启”标志影响（pnputil /restart-device 会被该标志挡住）。
-        /// 用进程内 ServiceController 直接停启，省去启动 PowerShell 的开销，中断约 0.5 秒。
-        /// 需要管理员权限，返回 false 时由界面提示用户。
+        /// 强制重载音效（兜底手段，正常切换不需要）：重启 Windows 音频服务，让所有音频流重建并重新加载 APO。
+        /// 正常路径是走原版 SDK 下发属性（见 XearSdk），点一下即生效，不需要重启任何东西；
+        /// 只有在 SDK 不可用、又必须让参数生效时才需要调用。会中断所有程序的声音约半秒，需要管理员权限。
         /// </summary>
         public static bool RestartEndpointDevice(out string info)
         {
@@ -238,29 +239,43 @@ namespace ZhubHub
         {
             var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             string path = FxPath;
-            if (path == null) return result;
 
-            try
+            if (path != null)
             {
-                using (RegistryKey fx = Registry.LocalMachine.OpenSubKey(path))
+                try
                 {
-                    if (fx == null) return result;
-                    foreach (string ctxName in fx.GetSubKeyNames())
+                    using (RegistryKey fx = Registry.LocalMachine.OpenSubKey(path))
                     {
-                        using (RegistryKey user = fx.OpenSubKey(ctxName + "\\User"))
+                        if (fx != null)
                         {
-                            if (user == null) continue;
-                            foreach (string name in user.GetValueNames())
+                            foreach (string ctxName in fx.GetSubKeyNames())
                             {
-                                object v = user.GetValue(name);
-                                if (v is int) result[name] = (int)v;
+                                using (RegistryKey user = fx.OpenSubKey(ctxName + "\\User"))
+                                {
+                                    if (user == null) continue;
+                                    foreach (string name in user.GetValueNames())
+                                    {
+                                        object v = user.GetValue(name);
+                                        if (v is int) result[name] = (int)v;
+                                    }
+                                }
                             }
                         }
                     }
                 }
+                catch
+                {
+                }
             }
-            catch
+
+            // SDK 读回来的是设备真正生效的值，优先用它覆盖注册表快照
+            if (XearSdk.Ready)
             {
+                foreach (string key in XearSdk.MappedKeys(Capture))
+                {
+                    int v, err;
+                    if (XearSdk.TryGet(Capture, key, out v, out err)) result[key] = v;
+                }
             }
             return result;
         }
@@ -268,6 +283,12 @@ namespace ZhubHub
         public bool Write(string valueName, int value, out string error)
         {
             error = null;
+
+            // 首选：走原版 SDK 下发。只有它才能让音效「点一下就生效」；
+            // 直接写注册表的话 APO 不会重新读参数（之前「点了没反应」就卡在这里）。
+            int sdkErr;
+            if (XearSdk.TrySet(Capture, valueName, value, out sdkErr)) return true;
+
             string path = FxPath;
             if (path == null) { error = "未找到音效端点"; return false; }
 

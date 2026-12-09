@@ -15,6 +15,7 @@ namespace ZhubHub
         [STAThread]
         private static void Main()
         {
+            XearSdk.RegisterExitHook();
             string[] args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
             {
@@ -26,6 +27,7 @@ namespace ZhubHub
                 if (args[i] == "--selftest")
                 {
                     SelfTest.Run(args[i + 1]);
+                    try { XearSdk.Shutdown(); } catch { }
                     return;
                 }
                 if (args[i] == "--updatetest")
@@ -83,6 +85,7 @@ namespace ZhubHub
                     }
                     catch (Exception ex) { sb3.AppendLine("ERR " + ex); }
                     System.IO.File.WriteAllText(args[i + 1], sb3.ToString(), System.Text.Encoding.UTF8);
+                    try { XearSdk.Shutdown(); } catch { }
                     return;
                 }
                 if (args[i] == "--setdefault" && i + 1 < args.Length)
@@ -188,6 +191,12 @@ namespace ZhubHub
 
             var ui = new MainUi(win, page);
             win.SourceInitialized += delegate { WindowFx.ApplyRoundCorners(win); };
+
+            // 后台预热原版 SDK：初始化 + 激活许可证 + 找耳机端点，避免第一次点开关时才做
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { XearSdk.Ensure(); } catch { }
+            });
             if (click != null) ClickTest.Run(win, ui, click, clickOut);
 
             if (shot != null)
@@ -248,6 +257,8 @@ namespace ZhubHub
             }
 
             app.Run(win);
+
+            try { XearSdk.Shutdown(); } catch { }
         }
     }
 }

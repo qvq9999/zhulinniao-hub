@@ -40,7 +40,7 @@ foreach ($r in $refs) { $cscArgs += ('/r:' + $r) }
 
 Get-ChildItem -LiteralPath $src -Filter *.cs | ForEach-Object { $cscArgs += $_.FullName }
 
-# ?? XAML ??????
+# 页面 XAML 作为资源嵌入
 $pages = Join-Path $src 'pages'
 if (Test-Path $pages) {
     Get-ChildItem -LiteralPath $pages -Filter *.xaml | ForEach-Object {
@@ -51,6 +51,30 @@ if (Test-Path $pages) {
 & $csc $cscArgs
 if ($LASTEXITCODE -ne 0) { throw ("build failed, exit code " + $LASTEXITCODE) }
 
+# 原版 SDK：随程序分发，必须与 exe 同目录（许可证证书 CEB122D4.crt 也要在一起）。
+# 仓库里不存二进制，SDK 从下面任一处取（按顺序）：
+#   1) app\vendor\sdk\            本地放好的
+#   2) %ZHUB_XEAR_SRC%            环境变量指向原版 XearONE 的 UI 目录
+#   3) D:\ZHUAUDIO HUB (CM002X1)\UI
+$sdkFiles = @('CmXearSDK.dll', 'CEB122D4.crt')
+$vendor = Join-Path $root 'vendor\sdk'
+$sources = @($vendor)
+if ($env:ZHUB_XEAR_SRC) { $sources += $env:ZHUB_XEAR_SRC }
+$sources += 'D:\ZHUAUDIO HUB (CM002X1)\UI'
+
+foreach ($name in $sdkFiles) {
+    $picked = $null
+    foreach ($dir in $sources) {
+        if (-not $dir) { continue }
+        $cand = Join-Path $dir $name
+        if (Test-Path -LiteralPath $cand) { $picked = $cand; break }
+    }
+    if ($picked) {
+        Copy-Item -LiteralPath $picked (Join-Path $bin $name) -Force
+    } else {
+        Write-Warning ("缺少 " + $name + "（找过 vendor\sdk、`$env:ZHUB_XEAR_SRC、原版默认目录）")
+    }
+}
+
 $f = Get-Item -LiteralPath $out
 Write-Output ("BUILD OK: " + $f.FullName + "  " + [math]::Round($f.Length / 1KB, 1) + " KB")
-

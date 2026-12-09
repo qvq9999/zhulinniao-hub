@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $root  = Split-Path -Parent $PSScriptRoot
 $app   = Join-Path $root 'app'
 $setup = $PSScriptRoot
@@ -16,6 +16,12 @@ $stage = Join-Path $setup 'stage'
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path (Join-Path $stage 'app\bin') -Force | Out-Null
 Copy-Item (Join-Path $app 'bin\ZhubHub.exe') (Join-Path $stage 'app\bin\ZhubHub.exe') -Force
+# 原版 SDK（音效即时生效所必需），必须与 exe 同目录
+foreach ($f in 'CmXearSDK.dll', 'CEB122D4.crt') {
+    $p = Join-Path $app ('bin\' + $f)
+    if (-not (Test-Path -LiteralPath $p)) { throw "缺少 SDK 文件：$f（先确认 app\vendor\sdk 存在）" }
+    Copy-Item -LiteralPath $p (Join-Path (Join-Path $stage 'app\bin') $f) -Force
+}
 Copy-Item (Join-Path $root 'driver') (Join-Path $stage 'driver') -Recurse -Force
 foreach ($f in 'repair-apo.ps1', '修复音效.cmd') {
     $p = Join-Path $root $f
@@ -37,6 +43,9 @@ if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
 New-Item -ItemType Directory -Path $tmp -Force | Out-Null
 Copy-Item $stage (Join-Path $tmp 'stage') -Recurse -Force
 Copy-Item (Join-Path $PSScriptRoot 'nsis\installer.nsi') (Join-Path $tmp 'installer.nsi') -Force
+# `Unicode true` 的脚本必须带 UTF-8 BOM，否则 makensis 报 Bad text encoding
+$nsi = Join-Path $tmp 'installer.nsi'
+[System.IO.File]::WriteAllText($nsi, [System.IO.File]::ReadAllText($nsi), (New-Object System.Text.UTF8Encoding($true)))
 Copy-Item (Join-Path $app 'assets\zhub.ico') (Join-Path $tmp 'zhub.ico') -Force
 
 Push-Location $tmp

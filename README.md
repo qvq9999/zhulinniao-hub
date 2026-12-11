@@ -2,7 +2,7 @@
 
 **竹林鸟朱雀 ZG3 耳机的非官方第三方驱动面板**：功能与原版 `ZHUAUDIO HUB (CM002X1)` 对齐，界面重做成极简玻璃质感。音效 / 均衡器 / 麦克风参数经原版 `CmXearSDK` 下发给驱动自带 APO，**点一下即生效**，与官方面板共用同一份配置。
 
-![版本](https://img.shields.io/badge/版本-2.0.7-D83A2E) ![平台](https://img.shields.io/badge/平台-Windows%2010%2F11-5B636B) ![运行时](https://img.shields.io/badge/运行时-.NET%20Framework%204.8-512BD4) ![安装器](https://img.shields.io/badge/安装器-NSIS-2E9E6E)
+![版本](https://img.shields.io/badge/版本-2.0.8-D83A2E) ![平台](https://img.shields.io/badge/平台-Windows%2010%2F11-5B636B) ![运行时](https://img.shields.io/badge/运行时-.NET%20Framework%204.8-512BD4) ![安装器](https://img.shields.io/badge/安装器-NSIS-2E9E6E)
 
 下载：[GitHub Release](https://github.com/qvq9999/zhulinniao-hub/releases/latest) ｜ [Gitee Release（国内快）](https://gitee.com/qvq9999/zhulinniao-hub/releases/latest)
 
@@ -25,6 +25,10 @@
 退出弹窗：收进托盘 / 退出应用，可记住选择。
 
 ![退出弹窗](docs/screenshots/exit-dialog.png)
+
+更新弹窗：玻璃壳 + 版本胶囊 + 圆角进度轨；启动自动检查发现新版本时弹出。
+
+![更新弹窗](docs/screenshots/update-dialog.png)
 
 ## 功能一览
 
@@ -57,7 +61,8 @@
 
 ### 更新与下载节点
 
-- 检查更新优先 **Gitee 国内直连**（无配额限流），失败回退 GitHub 接口 / atom 链；启动自动检查。
+- 检查更新优先 **Gitee 国内直连**（无配额限流），失败回退 GitHub 接口 / atom 链。**启动自动检查：发现新版本才弹窗通知（每次运行一次），已是最新或失败完全静默**；手动检查才显示「已是最新版本」/「检查失败」玻璃小窗。
+- 更新弹窗统一玻璃主题：版本胶囊（当前 → 最新）、来源 / 大小 / 检查时间、圆角进度轨实时百分比与速度；不再使用系统原生 MessageBox。
 - 下载节点仅两项：**Gitee 官方（默认）**＋ **GitHub 直连（回退）**；默认 / 手动两模式，手动可锁定单节点；启动测速一次、健康度记忆、失败自动回退、断点续传。
 - 后台静默下载（关弹窗也继续），弹窗内实时进度与速度，下好一键安装；**用户设置完整保留**，新版启动自动清理下载残留。
 
@@ -90,7 +95,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup\build-nsis.ps1
 ```
 
 - `--selftest <txt>`：14 项硬件 / SDK / 读写链路自检（设备在位、端点、音量、静音、9 开关全链路、EQ 往返、设置往返、自启动）。
-- `--clicktest <链路> <txt>`：UI 链路验证（`min|close|eqon|nodecard|closemem|gamelink|plaza|plazareal|dialogx|ovcards|gamereal`）；`gamereal` 用真实前台进程端到端验证自动切换、双页高亮与退出恢复。
+- `--clicktest <链路> <txt>`：UI 链路验证（`min|close|eqon|nodecard|closemem|gamelink|plaza|plazareal|dialogx|ovcards|gamereal|updnow|uptodate|autonew|autoupto`）；`gamereal` 用真实前台进程端到端验证自动切换、双页高亮与退出恢复；`autonew/autoupto` 验证自动检查「有新版本弹窗 / 已最新静默」。
 - `--page 0..4`（概览 / 音效 / 均衡器 / 麦克风 / 设置）、`--shot/--exitdlg/--diagshot/--nodeshot/--bindshot/--plazashot/--uploadshot/--ovmgshot/--ovaddshot/--updshot/--upddlshot <png>`、`--updatetest/--updatedl <txt>`、`--repaircheck/--repair/--repairchild`、`--stayopen`（调试常驻）等，详见源码 `Program.cs`。
 
 ## 目录结构
@@ -116,6 +121,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup\build-nsis.ps1
 
 ## 更新日志
 
-**v2.0.7**（当前）：极简玻璃主题全页统一；概览均衡器卡片管理（增删 / 拖拽 / 导入 / 12 上限）；游戏自动均衡融入均衡器页；配置广场（零服务器）；修复音效自动检查 + 可视化修复；Gitee 更新通道 + 两节点精简；退出弹窗重做 + 关闭行为设置；弹窗 X 修复、广场缓存以仓库为准。
+**v2.0.8**（当前）：更新弹窗重做为玻璃主题（版本胶囊 / 圆角进度轨 / 胶囊按钮），「已是最新 / 检查失败」改玻璃信息小窗、移除原生 MessageBox；启动自动检查改为**有新版本才弹窗、已最新静默**，手动检查保留提示小窗。
+
+**v2.0.7**：极简玻璃主题全页统一；概览均衡器卡片管理（增删 / 拖拽 / 导入 / 12 上限）；游戏自动均衡融入均衡器页；配置广场（零服务器）；修复音效自动检查 + 可视化修复；Gitee 更新通道 + 两节点精简；退出弹窗重做 + 关闭行为设置；弹窗 X 修复、广场缓存以仓库为准。
 
 历史版本（v2.0.6 SDK 即时生效 / v2.0.5 蓝牙识别等）见 [Releases](https://github.com/qvq9999/zhulinniao-hub/releases)。

@@ -3541,6 +3541,7 @@ namespace ZhubHub
             once.Start();
         }
 
+        private bool _autoPopupShown = false;
         private void AutoCheckUpdate()
         {
             lock (_updLock) { if (_updPct >= 0) return; }
@@ -3548,15 +3549,29 @@ namespace ZhubHub
             {
                 AppUpdate.Release r = null;
                 try { r = AppUpdate.Fetch(); } catch { return; }
-                if (r == null || r.Version == null) return;
-                Version cur = Assembly.GetExecutingAssembly().GetName().Version;
-                if (r.Version > cur)
-                {
-                    lock (_updLock) { if (_updLatest == null) _updLatest = r; }
-                }
+                _win.Dispatcher.BeginInvoke(new Action(delegate { OnAutoCheckDone(r); }));
             }));
             t.IsBackground = true;
             t.Start();
+        }
+
+        // 自动检查：发现新版本才弹窗通知；已是最新或检查失败完全静默
+        // （「已是最新版本」小窗只在手动检查时出现）
+        private void OnAutoCheckDone(AppUpdate.Release r)
+        {
+            if (r == null || r.Version == null) return;
+            Version cur = Assembly.GetExecutingAssembly().GetName().Version;
+            if (r.Version <= cur) return;
+            lock (_updLock)
+            {
+                if (_updPct >= 0) return;
+                _updLatest = r;
+                _updCheckedText = null;
+            }
+            RefreshUpdateUi();
+            if (_autoPopupShown) return;
+            _autoPopupShown = true;
+            ShowUpdateDialog(r);
         }
 
         private void CheckUpdateAsync()
@@ -3590,26 +3605,26 @@ namespace ZhubHub
         {
             if (err != null)
             {
-                string hint = "检查更新失败，直连与镜像都没能取到版本信息。\n\n";
+                string hint = "直连与回退通道都没能取到版本信息。";
                 if (err.IndexOf("403", StringComparison.Ordinal) >= 0)
-                    hint = "GitHub 接口返回 403（匿名访问每小时 60 次，已用尽），镜像也没能接上。换个网络或过一小时再试。\n\n";
-                MessageBox.Show(hint + err,
-                    "检查更新", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    hint = "GitHub 接口返回 403（匿名访问每小时 60 次，已用尽）。换个网络或过一小时再试。";
+                ShowUpdateInfoDialog(false, "检查更新失败", null, hint, err, true);
                 return;
             }
             Version cur = Assembly.GetExecutingAssembly().GetName().Version;
             if (r == null || r.Version == null)
             {
-                MessageBox.Show("没有从 GitHub 获取到可用的版本信息。",
-                    "检查更新", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowUpdateInfoDialog(false, "检查更新失败", null,
+                    "没有从更新通道获取到可用的版本信息。", null, true);
                 return;
             }
             if (r.Version <= cur)
             {
                 lock (_updLock) { _updCheckedText = "已是最新版本 v" + cur.ToString(3); }
                 RefreshUpdateUi();
-                MessageBox.Show("已是最新版本 v" + cur.ToString(3) + "。",
-                    "检查更新", MessageBoxButton.OK, MessageBoxImage.Information);
+                ShowUpdateInfoDialog(true, "已是最新版本", "v" + cur.ToString(3),
+                    "检查于 " + DateTime.Now.ToString("HH:mm") + " · 通道 " + (string.IsNullOrEmpty(r.Source) ? "GitHub" : r.Source),
+                    null, true);
                 return;
             }
             lock (_updLock) { _updLatest = r; _updCheckedText = null; }
@@ -3850,10 +3865,9 @@ namespace ZhubHub
             dlg.ShowDialog();
             return result;
         }
-        private void ShowUpdateDialog(AppUpdate.Release r)
+        // ---------- 更新弹窗共用玻璃壳 ----------
+        private Window GlassWindow()
         {
-            Version cur = Assembly.GetExecutingAssembly().GetName().Version;
-
             var dlg = new Window();
             dlg.WindowStyle = WindowStyle.None;
             dlg.AllowsTransparency = true;
@@ -3864,38 +3878,251 @@ namespace ZhubHub
             dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             dlg.Opacity = 0;
             if (_win.IsVisible) dlg.Owner = _win;
-
+            return dlg;
+        }
+        private static Border GlassCard(double width)
+        {
             var card = new Border();
-            card.Width = 460;
-            card.Margin = new Thickness(18);
-            card.Background = Brushes.White;
-            card.CornerRadius = new CornerRadius(18);
+            card.Width = width;
+            card.Margin = new Thickness(20);
+            card.CornerRadius = new CornerRadius(16);
             card.BorderThickness = new Thickness(1);
-            card.BorderBrush = new SolidColorBrush(Color.FromRgb(0xEC, 0xEE, 0xF1));
-            card.Padding = new Thickness(24, 22, 24, 16);
+            card.BorderBrush = new SolidColorBrush(CLine);
+            var bg = new LinearGradientBrush();
+            bg.StartPoint = new Point(0, 0);
+            bg.EndPoint = new Point(1, 1);
+            bg.GradientStops.Add(new GradientStop(Color.FromArgb(0xFB, 0xFF, 0xFF, 0xFF), 0));
+            bg.GradientStops.Add(new GradientStop(Color.FromArgb(0xEC, 0xFF, 0xFF, 0xFF), 1));
+            card.Background = bg;
+            card.Padding = new Thickness(24, 22, 24, 18);
+            return card;
+        }
+        private static System.Windows.Media.Effects.DropShadowEffect GlassShadow()
+        {
+            var s = new System.Windows.Media.Effects.DropShadowEffect();
+            s.Color = Color.FromRgb(0x1F, 0x33, 0x52);
+            s.BlurRadius = 40; s.ShadowDepth = 12; s.Direction = 270; s.Opacity = 0.30;
+            return s;
+        }
+        private static Border VersionChip(string text, bool hot)
+        {
+            var b = new Border();
+            b.CornerRadius = new CornerRadius(8);
+            b.Padding = new Thickness(9, 3, 9, 3);
+            b.Background = new SolidColorBrush(hot ? CAccentSoft : CChip);
+            var t = new TextBlock();
+            t.Text = text;
+            t.FontSize = 11;
+            t.FontWeight = hot ? FontWeights.SemiBold : FontWeights.Normal;
+            t.Foreground = new SolidColorBrush(hot ? CAccent : CMuted);
+            t.VerticalAlignment = VerticalAlignment.Center;
+            b.Child = t;
+            return b;
+        }
+        private static Border CapsuleButton(string glyph, string text, bool primary)
+        {
+            Color bg = primary ? CAccent : Colors.White;
+            Color hover = primary ? Color.FromRgb(0xAF, 0x32, 0x26) : CChip;
+            Color fg = primary ? Colors.White : CFg;
+            var b = new Border();
+            b.CornerRadius = new CornerRadius(12);
+            b.Padding = new Thickness(22, 11, 22, 11);
+            b.Background = new SolidColorBrush(bg);
+            if (!primary)
+            {
+                b.BorderThickness = new Thickness(1);
+                b.BorderBrush = new SolidColorBrush(CLine);
+            }
+            b.Cursor = Cursors.Hand;
+            b.HorizontalAlignment = HorizontalAlignment.Center;
+            var sp = new StackPanel();
+            sp.Orientation = Orientation.Horizontal;
+            sp.HorizontalAlignment = HorizontalAlignment.Center;
+            if (glyph != null)
+            {
+                var g = new TextBlock();
+                g.Text = glyph;
+                g.FontFamily = new FontFamily("Segoe MDL2 Assets");
+                g.FontSize = 12;
+                g.Foreground = new SolidColorBrush(fg);
+                g.VerticalAlignment = VerticalAlignment.Center;
+                g.Margin = new Thickness(0, 0, 8, 0);
+                sp.Children.Add(g);
+            }
+            var t = new TextBlock();
+            t.Text = text;
+            t.FontSize = 12.5;
+            t.FontWeight = FontWeights.SemiBold;
+            t.Foreground = new SolidColorBrush(fg);
+            t.VerticalAlignment = VerticalAlignment.Center;
+            sp.Children.Add(t);
+            b.Child = sp;
+            b.MouseEnter += delegate { b.Background = new SolidColorBrush(hover); };
+            b.MouseLeave += delegate { b.Background = new SolidColorBrush(bg); };
+            return b;
+        }
 
-            var shadow = new System.Windows.Media.Effects.DropShadowEffect();
-            shadow.BlurRadius = 34;
-            shadow.ShadowDepth = 10;
-            shadow.Direction = 270;
-            shadow.Opacity = 0.24;
-            shadow.Color = Colors.Black;
+        // 已是最新 / 检查失败：玻璃信息小窗（替代原生 MessageBox）
+        private void ShowUpdateInfoDialog(bool ok, string title, string chip, string sub, string detail, bool recheck)
+        {
+            var dlg = GlassWindow();
+            var card = GlassCard(400);
+            var sp = new StackPanel();
+            var badge = new Border();
+            badge.Width = 46; badge.Height = 46;
+            badge.CornerRadius = new CornerRadius(14);
+            badge.HorizontalAlignment = HorizontalAlignment.Center;
+            badge.Background = new SolidColorBrush(ok ? Color.FromRgb(0xE6, 0xF5, 0xEE) : CAccentSoft);
+            var bi = new TextBlock();
+            bi.Text = ok ? "\uE73E" : "\uE7BA";
+            bi.FontFamily = new FontFamily("Segoe MDL2 Assets");
+            bi.FontSize = 18;
+            bi.HorizontalAlignment = HorizontalAlignment.Center;
+            bi.VerticalAlignment = VerticalAlignment.Center;
+            bi.Foreground = new SolidColorBrush(ok ? Color.FromRgb(0x2E, 0x9E, 0x6E) : CAccent);
+            badge.Child = bi;
+            sp.Children.Add(badge);
+            var tt = new TextBlock();
+            tt.Text = title;
+            tt.FontSize = 16;
+            tt.FontWeight = FontWeights.SemiBold;
+            tt.HorizontalAlignment = HorizontalAlignment.Center;
+            tt.Margin = new Thickness(0, 12, 0, 0);
+            tt.Foreground = new SolidColorBrush(CFg);
+            sp.Children.Add(tt);
+            if (!string.IsNullOrEmpty(chip))
+            {
+                var row = new StackPanel();
+                row.Orientation = Orientation.Horizontal;
+                row.HorizontalAlignment = HorizontalAlignment.Center;
+                row.Margin = new Thickness(0, 10, 0, 0);
+                var vc = VersionChip(chip, false);
+                if (ok)
+                {
+                    vc.Background = new SolidColorBrush(Color.FromRgb(0xE6, 0xF5, 0xEE));
+                    var vt = (TextBlock)vc.Child;
+                    vt.Foreground = new SolidColorBrush(Color.FromRgb(0x2E, 0x9E, 0x6E));
+                    vt.FontWeight = FontWeights.SemiBold;
+                }
+                row.Children.Add(vc);
+                sp.Children.Add(row);
+            }
+            if (!string.IsNullOrEmpty(sub))
+            {
+                var st = new TextBlock();
+                st.Text = sub;
+                st.FontSize = 11;
+                st.Foreground = new SolidColorBrush(CFaint);
+                st.TextWrapping = TextWrapping.Wrap;
+                st.HorizontalAlignment = HorizontalAlignment.Center;
+                st.TextAlignment = TextAlignment.Center;
+                st.Margin = new Thickness(0, 8, 0, 0);
+                sp.Children.Add(st);
+            }
+            if (!string.IsNullOrEmpty(detail))
+            {
+                var box = new Border();
+                box.CornerRadius = new CornerRadius(12);
+                box.Background = new SolidColorBrush(CChip);
+                box.Padding = new Thickness(14, 10, 14, 10);
+                box.Margin = new Thickness(0, 14, 0, 0);
+                var dt = new TextBlock();
+                dt.Text = detail;
+                dt.FontSize = 11;
+                dt.TextWrapping = TextWrapping.Wrap;
+                dt.Foreground = new SolidColorBrush(CMuted);
+                var sv = new ScrollViewer();
+                sv.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                sv.MaxHeight = 140;
+                sv.Content = dt;
+                box.Child = sv;
+                sp.Children.Add(box);
+            }
+            var btns = new StackPanel();
+            btns.Orientation = Orientation.Horizontal;
+            btns.HorizontalAlignment = HorizontalAlignment.Center;
+            btns.Margin = new Thickness(0, 18, 0, 0);
+            var bOk = CapsuleButton(null, "知道了", true);
+            bOk.MouseLeftButtonUp += delegate { dlg.Close(); };
+            btns.Children.Add(bOk);
+            if (recheck)
+            {
+                var bRe = CapsuleButton("\uE72C", "重新检查", false);
+                bRe.Margin = new Thickness(10, 0, 0, 0);
+                bRe.MouseLeftButtonUp += delegate { dlg.Close(); CheckUpdateAsync(); };
+                btns.Children.Add(bRe);
+            }
+            sp.Children.Add(btns);
+            card.Child = sp;
+            AttachCard(dlg, card, GlassShadow());
+            dlg.Show();
+            SnapToPixels(dlg);
+            var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150));
+            fade.Completed += delegate
+            {
+                dlg.BeginAnimation(Window.OpacityProperty, null);
+                dlg.Opacity = 1;
+            };
+            dlg.BeginAnimation(Window.OpacityProperty, fade);
+        }
 
+        private void ShowUpdateDialog(AppUpdate.Release r)
+        {
+            Version cur = Assembly.GetExecutingAssembly().GetName().Version;
+            var dlg = GlassWindow();
+            var card = GlassCard(480);
             var sp = new StackPanel();
 
-            var head = new StackPanel();
+            // 头部：图标徽标 + 标题 + 版本胶囊（当前 → 最新）+ 来源/大小/时间
+            var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var badge = new Border();
+            badge.Width = 40; badge.Height = 40;
+            badge.CornerRadius = new CornerRadius(12);
+            badge.Background = new SolidColorBrush(CAccentSoft);
+            badge.VerticalAlignment = VerticalAlignment.Top;
+            var bi = new TextBlock();
+            bi.Text = "\uE896";
+            bi.FontFamily = new FontFamily("Segoe MDL2 Assets");
+            bi.FontSize = 16;
+            bi.HorizontalAlignment = HorizontalAlignment.Center;
+            bi.VerticalAlignment = VerticalAlignment.Center;
+            bi.Foreground = new SolidColorBrush(CAccent);
+            badge.Child = bi;
+            Grid.SetColumn(badge, 0);
+            head.Children.Add(badge);
+            var hs = new StackPanel();
+            hs.Margin = new Thickness(12, 0, 0, 0);
             var title = new TextBlock();
-            title.Text = "发现新版本 v" + r.Version.ToString(3);
-            title.FontSize = 16.5;
+            title.Text = "发现新版本";
+            title.FontSize = 16;
             title.FontWeight = FontWeights.SemiBold;
             title.Foreground = new SolidColorBrush(CFg);
+            hs.Children.Add(title);
+            var chips = new StackPanel();
+            chips.Orientation = Orientation.Horizontal;
+            chips.Margin = new Thickness(0, 8, 0, 0);
+            chips.Children.Add(VersionChip("当前 v" + cur.ToString(3), false));
+            var ar = new TextBlock();
+            ar.Text = "→";
+            ar.FontSize = 11;
+            ar.Margin = new Thickness(6, 0, 6, 0);
+            ar.VerticalAlignment = VerticalAlignment.Center;
+            ar.Foreground = new SolidColorBrush(CFaint);
+            chips.Children.Add(ar);
+            chips.Children.Add(VersionChip("v" + r.Version.ToString(3), true));
+            hs.Children.Add(chips);
             var meta = new TextBlock();
-            meta.Text = "当前 v" + cur.ToString(3) + "   →   GitHub 最新 v" + r.Version.ToString(3);
+            meta.Text = "来源 " + (string.IsNullOrEmpty(r.Source) ? "GitHub" : r.Source)
+                + " · " + (r.Size > 0 ? (r.Size / 1048576.0).ToString("0.00") + " MB" : "大小未知")
+                + " · 检查于 " + DateTime.Now.ToString("HH:mm");
             meta.FontSize = 11;
             meta.Foreground = new SolidColorBrush(CFaint);
-            meta.Margin = new Thickness(0, 5, 0, 0);
-            head.Children.Add(title);
-            head.Children.Add(meta);
+            meta.Margin = new Thickness(0, 8, 0, 0);
+            hs.Children.Add(meta);
+            Grid.SetColumn(hs, 1);
+            head.Children.Add(hs);
             head.Margin = new Thickness(0, 0, 0, 14);
             sp.Children.Add(head);
 
@@ -3904,7 +4131,7 @@ namespace ZhubHub
             {
                 var box = new Border();
                 box.Background = new SolidColorBrush(CChip);
-                box.CornerRadius = new CornerRadius(10);
+                box.CornerRadius = new CornerRadius(12);
                 box.Padding = new Thickness(14, 12, 14, 12);
                 box.Margin = new Thickness(0, 0, 0, 16);
                 var nt = new TextBlock();
@@ -3929,7 +4156,7 @@ namespace ZhubHub
             status.Visibility = Visibility.Collapsed;
             sp.Children.Add(status);
 
-            // 下载进度区：点下载后弹窗保持打开，实时显示百分比与速度
+            // 下载进度区：圆角进度轨 + 填充条，实时百分比与速度
             var progPanel = new StackPanel();
             progPanel.Visibility = Visibility.Collapsed;
             progPanel.Margin = new Thickness(0, 0, 0, 12);
@@ -3939,20 +4166,26 @@ namespace ZhubHub
             progText.Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x63, 0x6B));
             progText.Margin = new Thickness(2, 0, 0, 8);
             progPanel.Children.Add(progText);
-            var progBar = new System.Windows.Controls.ProgressBar();
-            progBar.Height = 8;
-            progBar.Minimum = 0;
-            progBar.Maximum = 100;
-            progBar.Foreground = new SolidColorBrush(CAccent);
-            progBar.Background = new SolidColorBrush(Color.FromRgb(0xEC, 0xEE, 0xF1));
-            progBar.BorderThickness = new Thickness(0);
-            progPanel.Children.Add(progBar);
+            var track = new Border();
+            track.Height = 8;
+            track.CornerRadius = new CornerRadius(4);
+            track.Background = new SolidColorBrush(Color.FromRgb(0xEC, 0xEE, 0xF1));
+            var fill = new Border();
+            fill.Height = 8;
+            fill.Width = 0;
+            fill.CornerRadius = new CornerRadius(4);
+            fill.HorizontalAlignment = HorizontalAlignment.Left;
+            fill.Background = new SolidColorBrush(CAccent);
+            track.Child = fill;
+            progPanel.Children.Add(track);
             sp.Children.Add(progPanel);
 
-            Border bNow = DialogOption("\uE896", "下载并安装", "弹窗内实时显示进度，下载完成后一键安装", true);
+            Border bNow = CapsuleButton("\uE896", "下载并安装", true);
+            bNow.HorizontalAlignment = HorizontalAlignment.Stretch;
             sp.Children.Add(bNow);
 
-            Border bInstall = DialogOption("\uE7B8", "立即安装", "下载完成，安装后自动重启到新版本", true);
+            Border bInstall = CapsuleButton("\uE7B8", "立即安装", true);
+            bInstall.HorizontalAlignment = HorizontalAlignment.Stretch;
             bInstall.Visibility = Visibility.Collapsed;
             sp.Children.Add(bInstall);
 
@@ -3961,13 +4194,13 @@ namespace ZhubHub
             later.FontSize = 11.5;
             later.Foreground = new SolidColorBrush(CFaint);
             later.HorizontalAlignment = HorizontalAlignment.Center;
-            later.Margin = new Thickness(0, 2, 0, 4);
+            later.Margin = new Thickness(0, 12, 0, 4);
             later.Cursor = Cursors.Hand;
             later.MouseLeftButtonUp += delegate { dlg.Close(); };
             sp.Children.Add(later);
 
             card.Child = sp;
-            AttachCard(dlg, card, shadow);
+            AttachCard(dlg, card, GlassShadow());
             dlg.Show();
             SnapToPixels(dlg);
             var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150));
@@ -3997,7 +4230,7 @@ namespace ZhubHub
                 if (pct < 0 && err != null && started)
                 {
                     poll.Stop();
-                    progBar.Visibility = Visibility.Collapsed;
+                    track.Visibility = Visibility.Collapsed;
                     progText.Text = "下载失败：" + err;
                     progText.Foreground = new SolidColorBrush(CAccent);
                     bNow.Visibility = Visibility.Visible;
@@ -4008,7 +4241,7 @@ namespace ZhubHub
                     string spd = kbps >= 1 ? (kbps >= 1024 ? (kbps / 1024).ToString("0.0") + " MB/s" : Math.Round(kbps) + " KB/s") : "连接中";
                     progText.Text = "正在下载 v" + r.Version.ToString(3) + " … " + pct + "% · " + spd
                                      + (string.IsNullOrEmpty(channel) ? "" : " · 节点 " + channel);
-                    progBar.Value = pct;
+                    if (track.ActualWidth > 0) fill.Width = track.ActualWidth * pct / 100.0;
                 }
             };
             dlg.Closed += delegate { poll.Stop(); };
@@ -4024,9 +4257,9 @@ namespace ZhubHub
                 started = true;
                 bNow.Visibility = Visibility.Collapsed;
                 progPanel.Visibility = Visibility.Visible;
-                progBar.Visibility = Visibility.Visible;
+                track.Visibility = Visibility.Visible;
                 progText.Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x63, 0x6B));
-                progText.Text = "正在选择最快的镜像…";
+                progText.Text = "正在选择下载节点…";
                 StartBackgroundDownload(r);
                 poll.Start();
             };
@@ -4083,6 +4316,47 @@ namespace ZhubHub
                 ForceClose();
             };
             t.Start();
+        }
+
+        // 自检：用假的新版本 Release 走真实弹窗路径（不下载不安装）
+        private AppUpdate.Release MakeFakeRelease(bool newer)
+        {
+            Version cur = Assembly.GetExecutingAssembly().GetName().Version;
+            var r = new AppUpdate.Release();
+            r.Version = newer ? new Version(cur.Major, cur.Minor, cur.Build + 1) : cur;
+            r.Tag = "v" + r.Version.ToString(3);
+            r.Source = "Gitee";
+            r.Size = 2592241;
+            r.Notes = "更新内容：\n- 概览卡片拖拽与导入体验优化\n- 游戏自动均衡支持按进程单独设置防抖时长\n- 修复若干已知问题，提升稳定性";
+            r.PageUrl = AppUpdate.GiteeRepoUrl + "/releases/tag/" + r.Tag;
+            r.GiteeExeUrl = AppUpdate.GiteeRepoUrl + "/releases/download/" + r.Tag + "/ZhubHub-Setup.exe";
+            r.ExeUrl = AppUpdate.RepoUrl + "/releases/download/" + r.Tag + "/ZhubHub-Setup.exe";
+            return r;
+        }
+        public void DebugShowUpdateFake()
+        {
+            ShowUpdateDialog(MakeFakeRelease(true));
+        }
+        // 自检：自动检查路径——有新版本应弹窗
+        public void DebugAutoNew()
+        {
+            OnAutoCheckDone(MakeFakeRelease(true));
+        }
+        // 自检：自动检查路径——已是最新应静默无弹窗
+        public void DebugAutoUpToDate()
+        {
+            OnAutoCheckDone(MakeFakeRelease(false));
+        }
+
+        // 自检：走真实的「已是最新 / 检查失败」提示路径
+        public void DebugShowUpToDate()
+        {
+            Version cur = Assembly.GetExecutingAssembly().GetName().Version;
+            var r = new AppUpdate.Release();
+            r.Tag = "v" + cur.ToString(3);
+            r.Version = cur;
+            r.Source = "Gitee";
+            OnUpdateChecked(r, null);
         }
 
         private void SetBackdropBlur(bool on)

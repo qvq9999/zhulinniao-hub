@@ -19,6 +19,16 @@ namespace ZhubHub
         private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")]
         private static extern uint GetCurrentThreadId();
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern IntPtr FindWindowW(string cls, string title);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT rc);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wp, IntPtr lp);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct RECT { public int Left, Top, Right, Bottom; }
 
         // 后台进程抢前台的标准做法：挂到当前前台线程的输入队列再 SetForegroundWindow
         private static void ForceForeground(IntPtr hWnd)
@@ -73,6 +83,73 @@ namespace ZhubHub
                             ui.ForceClose();
                         };
                         t.Start();
+                        return;
+                    }
+
+                    if (mode == "updnow" || mode == "uptodate" || mode == "autonew" || mode == "autoupto")
+                    {
+                        // 更新弹窗真实渲染截图：WPF 弹窗截元素；原生 MessageBox 截屏幕区域后关掉
+                        // 先起捕获线程再排队触发：MessageBox 会模态阻塞 UI 线程
+                        var th = new System.Threading.Thread(new System.Threading.ThreadStart(delegate
+                        {
+                            System.Threading.Thread.Sleep(1600);
+                            IntPtr hb = IntPtr.Zero;
+                            RECT rc = new RECT();
+                            for (int i = 0; i < 20; i++)
+                            {
+                                hb = FindWindowW("#32770", "检查更新");
+                                if (hb != IntPtr.Zero && GetWindowRect(hb, out rc)
+                                    && rc.Right - rc.Left > 150 && rc.Bottom - rc.Top > 80) break;
+                                System.Threading.Thread.Sleep(300);
+                            }
+                            if (hb != IntPtr.Zero)
+                            {
+                                SetForegroundWindow(hb);
+                                System.Threading.Thread.Sleep(400);
+                                GetWindowRect(hb, out rc);
+                                int w = rc.Right - rc.Left, h = rc.Bottom - rc.Top;
+                                if (w > 0 && h > 0)
+                                {
+                                    // PrintWindow 直接取窗口自身渲染：锁屏/异桌面时屏幕裁剪不可靠
+                                    using (var bmp = new System.Drawing.Bitmap(w, h))
+                                    using (var g = System.Drawing.Graphics.FromImage(bmp))
+                                    {
+                                        IntPtr hdc = g.GetHdc();
+                                        bool pw = PrintWindow(hb, hdc, 2);
+                                        g.ReleaseHdc(hdc);
+                                        if (!pw) g.CopyFromScreen(rc.Left, rc.Top, 0, 0, bmp.Size);
+                                        bmp.Save(outPath + ".png", System.Drawing.Imaging.ImageFormat.Png);
+                                    }
+                                }
+                                PostMessageW(hb, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                                File.WriteAllText(outPath, "native messagebox captured rect=" + rc.Left + "," + rc.Top + "," + rc.Right + "," + rc.Bottom);
+                                Application.Current.Dispatcher.BeginInvoke(new Action(delegate { ui.ForceClose(); }));
+                                return;
+                            }
+                            Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                Window dlg = null;
+                                foreach (Window w in Application.Current.Windows)
+                                    if (!object.ReferenceEquals(w, win)) { dlg = w; break; }
+                                if (dlg != null)
+                                {
+                                    try { Shots.Capture((FrameworkElement)dlg.Content, outPath + ".png"); } catch { }
+                                    File.WriteAllText(outPath, "wpf dialog captured");
+                                    try { dlg.Close(); } catch { }
+                                }
+                                else File.WriteAllText(outPath, "no dialog found");
+                                ui.ForceClose();
+                            }));
+                        }));
+                        th.IsBackground = true;
+                        th.Start();
+                        win.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            if (mode == "updnow") ui.DebugShowUpdateFake();
+                            else if (mode == "autonew") ui.DebugAutoNew();
+                            else if (mode == "autoupto") ui.DebugAutoUpToDate();
+                            else ui.DebugShowUpToDate();
+                        }));
                         return;
                     }
 

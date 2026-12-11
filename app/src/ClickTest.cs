@@ -9,12 +9,519 @@ namespace ZhubHub
     /// <summary>验证标题栏按钮的事件确实能触发（不依赖鼠标坐标）。</summary>
     internal static class ClickTest
     {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
+
+        // 后台进程抢前台的标准做法：挂到当前前台线程的输入队列再 SetForegroundWindow
+        private static void ForceForeground(IntPtr hWnd)
+        {
+            IntPtr fg = GetForegroundWindow();
+            uint fpid;
+            uint fgThread = GetWindowThreadProcessId(fg, out fpid);
+            uint cur = GetCurrentThreadId();
+            bool attached = fgThread != cur && AttachThreadInput(cur, fgThread, true);
+            try { SetForegroundWindow(hWnd); }
+            finally { if (attached) AttachThreadInput(cur, fgThread, false); }
+        }
+
         public static void Run(Window win, MainUi ui, string mode, string outPath)
         {
             win.Loaded += delegate
             {
                 win.Dispatcher.BeginInvoke(new Action(delegate
                 {
+                    if (mode == "eqon")
+                    {
+                        // 概览页均衡器总开关：点一下看界面状态和驱动里的值是否一起翻转，然后点回去复原
+                        var sw = win.FindName("ovEqOnSwitch") as System.Windows.Controls.Border;
+                        if (sw == null)
+                        {
+                            File.WriteAllText(outPath, "not_found");
+                            ui.ForceClose();
+                            return;
+                        }
+                        bool before = ui.DebugEqOnState();
+                        bool drvBefore = ui.DebugDriverEqOn();
+                        var a1 = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                        a1.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                        sw.RaiseEvent(a1);
+
+                        var t = new DispatcherTimer();
+                        t.Interval = TimeSpan.FromMilliseconds(900);
+                        t.Tick += delegate
+                        {
+                            t.Stop();
+                            bool after = ui.DebugEqOnState();
+                            bool drvAfter = ui.DebugDriverEqOn();
+                            var sb = sw.Background as System.Windows.Media.SolidColorBrush;
+                            string color = sb == null ? "?" : sb.Color.ToString();
+                            var a2 = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                            a2.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                            sw.RaiseEvent(a2);   // 复原，不改动用户的实际设置
+                            File.WriteAllText(outPath,
+                                "before ui=" + before + " driver=" + drvBefore +
+                                " | after ui=" + after + " driver=" + drvAfter +
+                                " | switch=" + color);
+                            ui.ForceClose();
+                        };
+                        t.Start();
+                        return;
+                    }
+
+                    if (mode == "nodecard")
+                    {
+                        // 设置页的紧凑卡片：点一下应该弹出「下载节点」面板
+                        var card = ui.DebugFind("mirrorCard");
+                        File.WriteAllText(outPath, "found=" + (card != null));
+                        if (card == null)
+                        {
+                            ui.ForceClose();
+                            return;
+                        }
+                        ui.DebugSetNodePanelNonModal(true);
+                        var a = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                        a.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                        card.RaiseEvent(a);
+                        File.AppendAllText(outPath, " | raised");
+
+                        var t = new DispatcherTimer();
+                        t.Interval = TimeSpan.FromMilliseconds(900);
+                        t.Tick += delegate
+                        {
+                            t.Stop();
+                            Window dlg = null;
+                            int winCount = Application.Current.Windows.Count;
+                            foreach (Window w in Application.Current.Windows)
+                            {
+                                if (!object.ReferenceEquals(w, win)) { dlg = w; break; }
+                            }
+                            int rows = -1;
+                            string seg = "?";
+                            if (dlg != null)
+                            {
+                                var shellB = dlg.Content as System.Windows.Controls.Border;
+                                var panelEl = shellB == null ? null : shellB.Child as FrameworkElement;
+                                var listEl = panelEl == null ? null : panelEl.FindName("mirrorList") as System.Windows.Controls.StackPanel;
+                                if (listEl != null) rows = listEl.Children.Count;
+                                var cur = panelEl == null ? null : panelEl.FindName("mirrorCurrent") as System.Windows.Controls.TextBlock;
+                                if (cur != null) seg = cur.Text;
+                            }
+                            File.AppendAllText(outPath, " | windows=" + winCount + " "
+                                + (dlg == null ? "no_dialog" : "dialog_open:" + dlg.Title)
+                                + " rows=" + rows + " current=" + seg);
+                            if (dlg != null) { try { dlg.Close(); } catch { } }
+                            ui.ForceClose();
+                        };
+                        t.Start();
+                        return;
+                    }
+
+                    if (mode == "closemem")
+                    {
+                        // 退出弹窗「记住选择」链路：勾选→收进托盘→设置记住→点X直接进托盘，最后复原用户设置
+                        string orig = ui.DebugCloseAction();
+                        Window d = ui.DebugBuildExitDialog();
+                        d.Show();
+                        var t = new DispatcherTimer();
+                        t.Interval = TimeSpan.FromMilliseconds(700);
+                        t.Tick += delegate
+                        {
+                            t.Stop();
+                            string r1 = "?", r2 = "?", r3 = "?";
+                            try
+                            {
+                                var layer = d.Content as System.Windows.Controls.Grid;
+                                var cardB = layer == null ? null : layer.Children[1] as System.Windows.Controls.Border;
+                                var spEl = cardB == null ? null : cardB.Child as System.Windows.Controls.StackPanel;
+                                var rememberRow = spEl == null ? null : spEl.Children[3] as System.Windows.Controls.StackPanel;
+                                var btnRow = spEl == null ? null : spEl.Children[4] as System.Windows.Controls.Grid;
+                                var bTray = btnRow == null ? null : btnRow.Children[0] as System.Windows.Controls.Border;
+                                if (rememberRow == null || bTray == null)
+                                {
+                                    File.WriteAllText(outPath, "tree_not_found");
+                                    try { d.Close(); } catch { }
+                                    ui.ForceClose();
+                                    return;
+                                }
+                                var a1 = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                                a1.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                                rememberRow.RaiseEvent(a1);
+                                var a2 = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                                a2.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                                bTray.RaiseEvent(a2);
+                                r1 = "action=" + ui.DebugCloseAction();   // 应为 tray
+
+                                ui.DebugRaiseClose();                     // 点 X：应直接进托盘不弹窗
+                                r2 = "hidden=" + !ui.DebugMainVisible();
+                                int wins = Application.Current.Windows.Count;
+                                r3 = "windows=" + wins;                   // 应只剩主窗口
+                            }
+                            catch (Exception ex) { r1 = "err:" + ex.Message; }
+                            ui.DebugSetCloseAction(orig, true);           // 复原用户设置
+                            ui.DebugShowMain();
+                            File.WriteAllText(outPath, r1 + " | " + r2 + " | " + r3 + " | restored=" + ui.DebugCloseAction());
+                            ui.ForceClose();
+                        };
+                        t.Start();
+                        return;
+                    }
+
+                    if (mode == "gamereal")
+                    {
+                        // 真实前台进程端到端：改名副本实例占前台→自动切 APEX→概览/均衡器高亮同步→杀进程→宽限后恢复原曲线
+                        AppSettings.SuppressSave = true;
+                        File.WriteAllText(outPath, "begin");
+                        ui.DebugSelectNav(2);
+                        string orig = ui.DebugEqPreset();
+                        ui.DebugGameRealSetup("zhubgame.exe", "APEX", "朱雀游戏模拟进程");
+                        System.Diagnostics.Process np = null;
+                        try
+                        {
+                            string fake = Path.Combine(Path.GetTempPath(), "zhubgame.exe");
+                            File.Copy(System.Reflection.Assembly.GetExecutingAssembly().Location, fake, true);
+                            var psi = new System.Diagnostics.ProcessStartInfo();
+                            psi.FileName = fake;
+                            psi.Arguments = "--page 2 --stayopen";
+                            np = System.Diagnostics.Process.Start(psi);
+                        }
+                        catch { }
+                        // 测试期间每 0.5 秒把前台抢回被测进程，模拟游戏持续占前台
+                        var hold = new DispatcherTimer();
+                        hold.Interval = TimeSpan.FromMilliseconds(500);
+                        hold.Tick += delegate
+                        {
+                            try { if (np != null && !np.HasExited && np.MainWindowHandle != IntPtr.Zero) ForceForeground(np.MainWindowHandle); } catch { }
+                            try { File.AppendAllText(outPath, "h"); } catch { }
+                        };
+                        hold.Start();
+                        var t1 = new DispatcherTimer();
+                        t1.Interval = TimeSpan.FromMilliseconds(10000);
+                        t1.Tick += delegate
+                        {
+                            t1.Stop();
+                            hold.Stop();
+                            File.AppendAllText(outPath, " | t1");
+                            string p1 = ui.DebugEqPreset();
+                            string ov1 = ui.DebugOvHighlight();
+                            string eq1 = ui.DebugEqChipHighlight();
+                            string fg1 = ui.DebugGameFgText();
+                            var t2 = new DispatcherTimer();
+                            t2.Interval = TimeSpan.FromMilliseconds(13000);
+                            t2.Tick += delegate
+                            {
+                                t2.Stop();
+                                string p2 = ui.DebugEqPreset();
+                                string ov2 = ui.DebugOvHighlight();
+                                string eq2 = ui.DebugEqChipHighlight();
+                                ui.DebugGameEnd();
+                                ui.DebugApplyPreset(orig);
+                                File.WriteAllText(outPath,
+                                    "started=" + (np != null) +
+                                    " active=" + p1 + " ov=" + ov1 + " eq=" + eq1 + " fg=" + fg1 +
+                                    " | restored=" + p2 + " ov2=" + ov2 + " eq2=" + eq2 +
+                                    " | ok=" + (p1 == "APEX" && ov1 == "APEX" && eq1 == "APEX" && p2 == orig && ov2 == orig && eq2 == orig));
+                                ui.ForceClose();
+                            };
+                            // 自动切换生效期间截三张实机图：游戏自动均衡卡 / 概览高亮 / 均衡器页高亮
+                            ui.DebugSelectNav(2);
+                            var s1 = new DispatcherTimer();
+                            s1.Interval = TimeSpan.FromMilliseconds(600);
+                            s1.Tick += delegate
+                            {
+                                s1.Stop();
+                                var card = ui.DebugFind("cardGameAuto") as FrameworkElement;
+                                Shots.Capture(card != null ? card : (FrameworkElement)win.Content, outPath + ".link.png");
+                                ui.DebugSelectNav(0);
+                                var s2 = new DispatcherTimer();
+                                s2.Interval = TimeSpan.FromMilliseconds(600);
+                                s2.Tick += delegate
+                                {
+                                    s2.Stop();
+                                    Shots.Capture((FrameworkElement)win.Content, outPath + ".ov.png");
+                                    ui.DebugSelectNav(2);
+                                    var s3 = new DispatcherTimer();
+                                    s3.Interval = TimeSpan.FromMilliseconds(600);
+                                    s3.Tick += delegate
+                                    {
+                                        s3.Stop();
+                                        Shots.Capture((FrameworkElement)win.Content, outPath + ".eq.png");
+                                        if (np != null) { try { np.Kill(); np.WaitForExit(3000); } catch { } }
+                                        t2.Start();
+                                    };
+                                    s3.Start();
+                                };
+                                s2.Start();
+                            };
+                            s1.Start();
+                        };
+                        t1.Start();
+                        return;
+                    }
+
+                    if (mode == "ovcards")
+                    {
+                        // 概览卡片管理：默认12 → 管理态13格 → 移除/添加/上限/换序/拖拽
+                        AppSettings.SuppressSave = true;
+                        ui.DebugSelectNav(0);
+                        ui.DebugTempCustom();
+                        var t0 = new DispatcherTimer();
+                        t0.Interval = TimeSpan.FromMilliseconds(600);
+                        t0.Tick += delegate
+                        {
+                            t0.Stop();
+                            int n0 = ui.DebugOvCount();
+                            ui.DebugSetOvManage(true);
+                            int mt = ui.DebugOvTiles();
+                            bool rem = ui.DebugOvRemove(0);
+                            int afterRem = ui.DebugOvCount();
+                            string cname = ui.DebugFirstCustom();
+                            bool add = cname != null && ui.DebugOvAdd("custom", cname);
+                            int afterAdd = ui.DebugOvCount();
+                            int fullTiles = ui.DebugOvTiles();
+                            bool capBlocked = !ui.DebugOvAdd("official", "3A通用");
+                            string before = ui.DebugOvNames();
+                            bool mv = ui.DebugOvMove(0, 5);
+                            bool dg = ui.DebugOvDragSim(0, 8);
+                            string after = ui.DebugOvNames();
+                            ui.DebugSetOvManage(false);
+                            int nt = ui.DebugOvTiles();
+                            ui.DebugOvReset();
+                            File.WriteAllText(outPath,
+                                "n0=" + n0 + " manage_tiles=" + mt +
+                                " remove=" + rem + " after_remove=" + afterRem +
+                                " add=" + add + " after_add=" + afterAdd +
+                                " full_tiles=" + fullTiles + " cap_blocked=" + capBlocked +
+                                " move=" + mv + " drag=" + dg +
+                                " normal_tiles=" + nt + " order_changed=" + (before != after));
+                            ui.ForceClose();
+                        };
+                        t0.Start();
+                        return;
+                    }
+
+                    if (mode == "dialogx")
+                    {
+                        // 弹窗右上角 X：预览按下即关闭（不能被标题区 DragMove 吞掉）
+                        ui.DebugOpenPlazaDemo();
+                        var tx = new DispatcherTimer();
+                        tx.Interval = TimeSpan.FromMilliseconds(800);
+                        tx.Tick += delegate
+                        {
+                            tx.Stop();
+                            Window dlg = null;
+                            foreach (Window w in Application.Current.Windows)
+                                if (!object.ReferenceEquals(w, win) && w.Title == "配置广场") { dlg = w; break; }
+                            bool raised = false;
+                            if (dlg != null)
+                            {
+                                var shellB = dlg.Content as System.Windows.Controls.Border;
+                                var panelEl = shellB == null ? null : shellB.Child as FrameworkElement;
+                                var x = panelEl == null ? null : panelEl.FindName("btnPlazaClose") as System.Windows.Controls.Border;
+                                if (x != null)
+                                {
+                                    var a = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                                    a.RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent;
+                                    x.RaiseEvent(a);
+                                    raised = true;
+                                }
+                            }
+                            var tx2 = new DispatcherTimer();
+                            tx2.Interval = TimeSpan.FromMilliseconds(500);
+                            tx2.Tick += delegate
+                            {
+                                tx2.Stop();
+                                int left = 0;
+                                foreach (Window w in Application.Current.Windows)
+                                    if (!object.ReferenceEquals(w, win) && w.Title == "配置广场") left++;
+                                File.WriteAllText(outPath, "raised=" + raised + " closed=" + (left == 0));
+                                ui.ForceClose();
+                            };
+                            tx2.Start();
+                        };
+                        tx.Start();
+                        return;
+                    }
+
+                    if (mode == "plazareal")
+                    {
+                        // 真实索引拉取：走直连+镜像通道，断言能拉到仓库里的配置
+                        ui.DebugOpenPlazaReal();
+                        var tr = new DispatcherTimer();
+                        tr.Interval = TimeSpan.FromMilliseconds(9000);
+                        tr.Tick += delegate
+                        {
+                            tr.Stop();
+                            Window dlg = null;
+                            foreach (Window w in Application.Current.Windows)
+                                if (!object.ReferenceEquals(w, win) && w.Title == "配置广场") { dlg = w; break; }
+                            int cards = -1;
+                            string names = "";
+                            string status = "?";
+                            if (dlg != null)
+                            {
+                                var shellB = dlg.Content as System.Windows.Controls.Border;
+                                var panelEl = shellB == null ? null : shellB.Child as FrameworkElement;
+                                var host = panelEl == null ? null : panelEl.FindName("plazaCards") as System.Windows.Controls.WrapPanel;
+                                var st = panelEl == null ? null : panelEl.FindName("plazaStatus") as System.Windows.Controls.TextBlock;
+                                if (st != null) status = st.Text;
+                                if (host != null)
+                                {
+                                    cards = host.Children.Count;
+                                    foreach (UIElement el in host.Children)
+                                    {
+                                        var cb = el as System.Windows.Controls.Border;
+                                        var sp = cb == null ? null : cb.Child as System.Windows.Controls.StackPanel;
+                                        var tb = sp == null ? null : sp.Children[0] as System.Windows.Controls.TextBlock;
+                                        if (tb != null) names += tb.Text + ";";
+                                    }
+                                }
+                            }
+                            if (dlg != null) { try { dlg.Close(); } catch { } }
+                            File.WriteAllText(outPath, "cards=" + cards + " names=" + names + " | status=" + status);
+                            ui.ForceClose();
+                        };
+                        tr.Start();
+                        return;
+                    }
+
+                    if (mode == "plaza")
+                    {
+                        // 配置广场：示例索引渲染卡片 → 点第一张卡「添加到我的曲线」→ 断言已入库
+                        AppSettings.SuppressSave = true;
+                        ui.DebugOpenPlazaDemo();
+                        var tp = new DispatcherTimer();
+                        tp.Interval = TimeSpan.FromMilliseconds(900);
+                        tp.Tick += delegate
+                        {
+                            tp.Stop();
+                            Window dlg = null;
+                            foreach (Window w in Application.Current.Windows)
+                                if (!object.ReferenceEquals(w, win) && w.Title == "配置广场") { dlg = w; break; }
+                            int cards = -1;
+                            string add = "?";
+                            string first = "?";
+                            double offset = -1;
+                            if (dlg != null)
+                            {
+                                var shellB = dlg.Content as System.Windows.Controls.Border;
+                                var panelEl = shellB == null ? null : shellB.Child as FrameworkElement;
+                                var host = panelEl == null ? null : panelEl.FindName("plazaCards") as System.Windows.Controls.WrapPanel;
+                                var sv = panelEl == null ? null : panelEl.FindName("plazaScroll") as System.Windows.Controls.ScrollViewer;
+                                if (sv != null) offset = sv.VerticalOffset;
+                                if (host != null)
+                                {
+                                    cards = host.Children.Count;
+                                    if (cards > 0)
+                                    {
+                                        var card0 = host.Children[0] as System.Windows.Controls.Border;
+                                        var sp0 = card0 == null ? null : card0.Child as System.Windows.Controls.StackPanel;
+                                        var t0 = sp0 == null ? null : sp0.Children[0] as System.Windows.Controls.TextBlock;
+                                        if (t0 != null) first = t0.Text;
+                                        var card = host.Children[0] as System.Windows.Controls.Border;
+                                        var sp = card == null ? null : card.Child as System.Windows.Controls.StackPanel;
+                                        var rowEl = sp == null || sp.Children.Count < 5 ? null : sp.Children[4] as System.Windows.Controls.StackPanel;
+                                        var bAdd = rowEl == null ? null : rowEl.Children[0] as System.Windows.Controls.Border;
+                                        if (bAdd != null)
+                                        {
+                                            var a = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                                            a.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                                            bAdd.RaiseEvent(a);
+                                            add = "has=" + ui.DebugHasCustom("三角洲听声辨位");
+                                        }
+                                    }
+                                }
+                            }
+                            if (dlg != null) { try { dlg.Close(); } catch { } }
+                            AppSettings.SuppressSave = false;
+                            File.WriteAllText(outPath, "dialog=" + (dlg != null) + " cards=" + cards + " first=" + first + " offset=" + offset + " | add " + add);
+                            ui.ForceClose();
+                        };
+                        tp.Start();
+                        return;
+                    }
+
+                    if (mode == "gamelink")
+                    {
+                        // 游戏联动全链路：页面元素→命中切换→宽限→恢复→用户接管→绑定面板
+                        // SuppressSave：全程不写用户 settings.ini；驱动曲线测完复原
+                        AppSettings.SuppressSave = true;
+                        string origPreset = ui.DebugEqPreset();
+                        bool origEqOn = ui.DebugEqOnState();
+                        var sb = new System.Text.StringBuilder();
+                        try
+                        {
+                            ui.DebugSelectNav(2);
+                            var sw = ui.DebugFind("switchGameLink");
+                            var list = ui.DebugFind("gameBindList");
+                            sb.Append("page=" + (sw != null && list != null));
+
+                            ui.DebugGameSetup("testgame.exe", "CS2", "测试游戏");
+                            sb.Append(" | t0=" + ui.DebugGameStep("testgame.exe", 0));
+                            sb.Append(" | t3.5=" + ui.DebugGameStep("testgame.exe", 3500));   // 应切到 CS2
+                            sb.Append(" | leave2=" + ui.DebugGameStep("desktop.exe", 2000)); // 宽限内不恢复
+                            sb.Append(" | leave13=" + ui.DebugGameStep("desktop.exe", 11000));// 距发现离开已 11 秒，应恢复
+
+                            ui.DebugGameStep("testgame.exe", 0);
+                            ui.DebugGameStep("testgame.exe", 3500);                          // 再次联动
+                            ui.DebugUserEdit();                                              // 用户手动改 → 接管
+                            ui.DebugGameStep("desktop.exe", 0);                              // 开始计时离开
+                            sb.Append(" | override=" + ui.DebugGameStep("desktop.exe", 12000)); // 不应自动恢复原曲线
+                        }
+                        catch (Exception ex) { sb.Append(" | err:" + ex.Message); }
+
+                        // 绑定面板能否弹出
+                        ui.DebugGameEnd();
+                        ui.DebugSetBindNonModal(true);
+                        var add = ui.DebugFind("btnGameAdd");
+                        if (add != null)
+                        {
+                            var a = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                            a.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                            add.RaiseEvent(a);
+                        }
+                        var t = new DispatcherTimer();
+                        t.Interval = TimeSpan.FromMilliseconds(900);
+                        t.Tick += delegate
+                        {
+                            t.Stop();
+                            Window dlg = null;
+                            foreach (Window w in Application.Current.Windows)
+                                if (!object.ReferenceEquals(w, win)) { dlg = w; break; }
+                            int chips = -1;
+                            if (dlg != null)
+                            {
+                                var shellB = dlg.Content as System.Windows.Controls.Border;
+                                var panelEl = shellB == null ? null : shellB.Child as FrameworkElement;
+                                var wrap = panelEl == null ? null : panelEl.FindName("curveWrap") as System.Windows.Controls.WrapPanel;
+                                if (wrap != null) chips = wrap.Children.Count;
+                            }
+                            sb.Append(" | bind_dialog=" + (dlg == null ? "none" : dlg.Title) + " chips=" + chips);
+                            if (dlg != null) { try { dlg.Close(); } catch { } }
+
+                            // 复原驱动里的曲线与开关（内存设置不落盘）
+                            try
+                            {
+                                ui.DebugApplyPreset(origPreset);
+                                if (ui.DebugEqOnState() != origEqOn) ui.DebugSetEqOn(origEqOn);
+                            }
+                            catch { }
+                            AppSettings.SuppressSave = false;
+                            sb.Append(" | restored=" + ui.DebugEqPreset());
+                            File.WriteAllText(outPath, sb.ToString());
+                            ui.ForceClose();
+                        };
+                        t.Start();
+                        return;
+                    }
+
                     string name = mode == "close" ? "btnClose" : "btnMin";
                     var target = win.FindName(name) as UIElement;
                     if (target == null)

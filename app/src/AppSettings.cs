@@ -14,6 +14,8 @@ namespace ZhubHub
         private static readonly string FilePath = Path.Combine(Dir, "settings.ini");
 
         public bool Autostart;
+        // 点右上角 X 的行为：ask=每次询问 / tray=直接收进托盘 / exit=直接退出
+        public string CloseAction = "ask";
         public string Volume = "";
         public string Balance = "";
         public string EqGains = "0,0,0,0,0,0,0,0,0,0";
@@ -27,8 +29,25 @@ namespace ZhubHub
         public string MirrorMode = "auto";
         public string MirrorManual = "";
         public string MirrorCustom = "";
+        // 手动/自定义模式下，所选节点失败时是否自动回退到其它节点
+        public bool MirrorFallback = true;
+        // 节点健康度原始行（prefix|kbps|latency|ok|fail|lastOk|skipUntil|consecutiveFail）
+        public List<string> MirrorStats = new List<string>();
         // 用户保存的多条自定义曲线：Name → 10 段增益字符串
         public List<KeyValuePair<string, string>> EqCustoms = new List<KeyValuePair<string, string>>();
+
+        // 概览均衡器卡片显示列表：key=official|custom，value=曲线名；空=默认 12 官方
+        public List<KeyValuePair<string, string>> OvCards = new List<KeyValuePair<string, string>>();
+
+        // 游戏联动：识别前台游戏进程自动切 EQ 曲线
+        public bool GameLink;
+        public bool GameRestore = true;
+        public bool GameNotify = true;
+        // 绑定行：exe → curve\t显示名\t完整路径（后两段可缺省）
+        public List<KeyValuePair<string, string>> GameBinds = new List<KeyValuePair<string, string>>();
+
+        // 自检/预览期间置 true：Save 不落盘，避免测试污染用户设置
+        public static bool SuppressSave;
 
         public static string SettingsPath { get { return FilePath; } }
 
@@ -45,6 +64,7 @@ namespace ZhubHub
                     string k = line.Substring(0, i).Trim();
                     string v = line.Substring(i + 1).Trim();
                     if (k == "autostart") s.Autostart = v == "1";
+                    else if (k == "close_action") s.CloseAction = v;
                     else if (k == "volume") s.Volume = v;
                     else if (k == "balance") s.Balance = v;
                     else if (k == "eq") s.EqGains = v;
@@ -56,11 +76,28 @@ namespace ZhubHub
                     else if (k == "mirror_mode") s.MirrorMode = v;
                     else if (k == "mirror_manual") s.MirrorManual = v;
                     else if (k == "mirror_custom") s.MirrorCustom = v;
+                    else if (k == "mirror_fallback") s.MirrorFallback = v != "0";
+                    else if (k == "mirror_stat") s.MirrorStats.Add(v);
+                    else if (k == "game_link") s.GameLink = v == "1";
+                    else if (k == "game_restore") s.GameRestore = v != "0";
+                    else if (k == "game_notify") s.GameNotify = v != "0";
+                    else if (k.StartsWith("gamebind."))
+                    {
+                        int bar = v.IndexOf('\t');
+                        if (bar > 0)
+                            s.GameBinds.Add(new KeyValuePair<string, string>(v.Substring(0, bar), v.Substring(bar + 1)));
+                    }
                     else if (k.StartsWith("myeq."))
                     {
                         int bar = v.IndexOf('\t');
                         if (bar > 0)
                             s.EqCustoms.Add(new KeyValuePair<string, string>(v.Substring(0, bar), v.Substring(bar + 1)));
+                    }
+                    else if (k.StartsWith("ovcard."))
+                    {
+                        int bar = v.IndexOf('\t');
+                        if (bar > 0)
+                            s.OvCards.Add(new KeyValuePair<string, string>(v.Substring(0, bar), v.Substring(bar + 1)));
                     }
                 }
                 // 老版本只存了一条自定义曲线，迁移成列表
@@ -77,11 +114,13 @@ namespace ZhubHub
 
         public void Save()
         {
+            if (SuppressSave) return;
             try
             {
                 if (!Directory.Exists(Dir)) Directory.CreateDirectory(Dir);
                 var sb = new StringBuilder();
                 sb.AppendLine("autostart=" + (Autostart ? "1" : "0"));
+                sb.AppendLine("close_action=" + CloseAction);
                 sb.AppendLine("volume=" + Volume);
                 sb.AppendLine("balance=" + Balance);
                 sb.AppendLine("eq=" + EqGains);
@@ -93,9 +132,23 @@ namespace ZhubHub
                 sb.AppendLine("mirror_mode=" + MirrorMode);
                 sb.AppendLine("mirror_manual=" + MirrorManual);
                 sb.AppendLine("mirror_custom=" + MirrorCustom);
+                sb.AppendLine("mirror_fallback=" + (MirrorFallback ? "1" : "0"));
+                for (int i = 0; i < MirrorStats.Count; i++)
+                    sb.AppendLine("mirror_stat=" + MirrorStats[i]);
                 for (int i = 0; i < EqCustoms.Count; i++)
                 {
                     sb.AppendLine("myeq." + i + "=" + EqCustoms[i].Key + "\t" + EqCustoms[i].Value);
+                }
+                for (int i = 0; i < OvCards.Count; i++)
+                {
+                    sb.AppendLine("ovcard." + i + "=" + OvCards[i].Key + "\t" + OvCards[i].Value);
+                }
+                sb.AppendLine("game_link=" + (GameLink ? "1" : "0"));
+                sb.AppendLine("game_restore=" + (GameRestore ? "1" : "0"));
+                sb.AppendLine("game_notify=" + (GameNotify ? "1" : "0"));
+                for (int i = 0; i < GameBinds.Count; i++)
+                {
+                    sb.AppendLine("gamebind." + i + "=" + GameBinds[i].Key + "\t" + GameBinds[i].Value);
                 }
                 File.WriteAllText(FilePath, sb.ToString(), new UTF8Encoding(false));
             }
@@ -209,6 +262,9 @@ namespace ZhubHub
                 EqCustoms[i] = new KeyValuePair<string, string>(newName, EqCustoms[i].Value);
                 if (EqCustomName == oldName) EqCustomName = newName;
                 if (EqPreset == oldName) EqPreset = newName;
+                for (int j = 0; j < OvCards.Count; j++)
+                    if (OvCards[j].Key == "custom" && OvCards[j].Value == oldName)
+                        OvCards[j] = new KeyValuePair<string, string>("custom", newName);
                 SyncLegacy(newName, EqCustoms[i].Value);
                 return;
             }
@@ -224,6 +280,8 @@ namespace ZhubHub
             }
             if (EqPreset == name) EqPreset = "3A通用";
             if (EqCustomName == name) EqCustomName = "我的曲线";
+            for (int j = OvCards.Count - 1; j >= 0; j--)
+                if (OvCards[j].Key == "custom" && OvCards[j].Value == name) OvCards.RemoveAt(j);
         }
 
         private void SyncLegacy(string name, string gains)

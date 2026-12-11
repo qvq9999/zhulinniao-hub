@@ -124,7 +124,7 @@ namespace ZhubHub
             catch (Exception ex) { return "pnputil 调用失败：" + ex.Message; }
         }
 
-        private static bool TestApo()
+        public static bool TestApo()
         {
             try
             {
@@ -171,23 +171,24 @@ namespace ZhubHub
             return false;
         }
 
-        private static string FindExtOem()
+        public static string FindExtOem()
         {
             try
             {
                 string o = Pnputil("/enum-drivers");
-                // 解析 published name : oemXX.inf 与 original name 含 CM002X1_Ext 的块
+                // 输出字段名会随系统语言变化（发布名称 / Published Name），所以不按字段名解析：
+                // 记住最近出现的 oemNN.inf，块内只要出现 CM002X1_Ext 就认定是扩展包。
                 string[] lines = o.Split('\n');
                 string pub = null;
                 foreach (string raw in lines)
                 {
                     string line = raw.Trim();
-                    int c = line.IndexOf(':');
-                    if (c < 0) continue;
-                    string key = line.Substring(0, c).Trim().ToLowerInvariant();
-                    string val = line.Substring(c + 1).Trim();
-                    if (key.StartsWith("published name")) pub = val;
-                    else if (key.StartsWith("original name") && val.IndexOf("CM002X1_Ext", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (line.Length == 0) continue;
+                    System.Text.RegularExpressions.Match m =
+                        System.Text.RegularExpressions.Regex.Match(line, @"oem\d+\.inf",
+                            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (m.Success) { pub = m.Value; continue; }
+                    if (pub != null && line.IndexOf("CM002X1_Ext", StringComparison.OrdinalIgnoreCase) >= 0)
                         return pub;
                 }
             }

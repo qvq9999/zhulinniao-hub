@@ -17,7 +17,13 @@ namespace ZhubHub
         public const string ApiLatest = "https://api.github.com/repos/qvq9999/zhulinniao-hub/releases/latest";
         public const string AtomUrl = "https://github.com/qvq9999/zhulinniao-hub/releases.atom";
 
-        // 国内可用的 GitHub 加速镜像（前缀式：镜像 + 原始地址）
+        // Gitee 国内同步仓库：Release 附件直连下载，检查更新的首选通道
+        public const string GiteeRepoUrl = "https://gitee.com/qvq9999/zhulinniao-hub";
+        public const string GiteeApiLatest = "https://gitee.com/api/v5/repos/qvq9999/zhulinniao-hub/releases/latest";
+        public const string GiteeNode = "gitee:";   // 节点哨兵前缀：Gitee 官方直连（非镜像前缀式）
+
+        // 国内可用的 GitHub 加速镜像：仅作为广场索引 / GitHub 接口等文本抓取的内部回退，
+        // 不再作为下载节点暴露给用户（下载节点只保留 Gitee 官方 + GitHub 直连）
         private static readonly string[] Mirrors = new string[]
         {
             "https://gh-proxy.com/",
@@ -62,7 +68,10 @@ namespace ZhubHub
         private static string ChosenLabel()
         {
             if (MirrorMode == "manual")
+            {
+                if (MirrorManual == GiteeNode) return "Gitee 官方";
                 return MirrorManual == "direct" ? "GitHub 直连" : HostOf(MirrorManual);
+            }
             if (MirrorMode == "custom" && !string.IsNullOrEmpty(MirrorCustom)) return HostOf(MirrorCustom);
             return null;
         }
@@ -72,6 +81,7 @@ namespace ZhubHub
             public string Tag;
             public string PageUrl;
             public string ExeUrl;       // github.com/.../releases/download/...（标准下载地址）
+            public string GiteeExeUrl;  // gitee.com/.../releases/download/...（国内直连地址）
             public string ExeAssetId;   // 资产 id，用于 api 下载
             public string Notes;
             public long Size;
@@ -145,11 +155,26 @@ namespace ZhubHub
             }
         }
 
+        // 配置广场等其它文本资源复用同一条「直连＋镜像回退」通道
+        public static string FetchText(string url, out string source)
+        {
+            return GetWithFallback(url, "text/plain", out source);
+        }
+
         public static Release Fetch()
         {
             string source = null;
             string json = null;
             string err = null;
+
+            // Gitee 国内直连优先：无配额限流、不需要镜像；失败再走 GitHub 链
+            try
+            {
+                string gj = Get(GiteeApiLatest, "application/json", 5);
+                Release gr = ParseGitee(gj);
+                if (gr != null) { gr.Size = HeadSize(gr.GiteeExeUrl); return gr; }
+            }
+            catch (Exception ex) { err = ex.Message; }
 
             try { json = GetWithFallback(ApiLatest, "application/vnd.github+json", out source); }
             catch (Exception ex) { err = ex.Message; }
@@ -163,6 +188,74 @@ namespace ZhubHub
             if (atom != null) return ParseAtom(atom, source);
 
             throw new Exception(err ?? "无法连接 GitHub");
+        }
+
+        private static Release ParseGitee(string json)
+        {
+            Match m = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
+            if (!m.Success) return null;
+            var r = new Release();
+            r.Source = "Gitee";
+            r.Tag = m.Groups[1].Value;
+            r.PageUrl = GiteeRepoUrl + "/releases/tag/" + r.Tag;
+
+            m = Regex.Match(json, "\"body\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+            if (m.Success) r.Notes = Unescape(m.Groups[1].Value);
+
+            foreach (Match a in Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]+\\.exe)\""))
+            {
+                string u = a.Groups[1].Value;
+                if (u.IndexOf("setup", StringComparison.OrdinalIgnoreCase) >= 0) { r.GiteeExeUrl = u; break; }
+                if (r.GiteeExeUrl == null) r.GiteeExeUrl = u;
+            }
+            if (r.GiteeExeUrl == null) return null;   // 没有附件的 Release 不作为更新源
+
+            Match sm = Regex.Match(json, "\"name\"\\s*:\\s*\"[^\"]*\\.exe\"[\\s\\S]{0,2500}?\"size\"\\s*:\\s*(\\d+)");
+            if (sm.Success) { try { r.Size = long.Parse(sm.Groups[1].Value); } catch { } }
+
+            string num = r.Tag.TrimStart('v', 'V');
+            try { r.Version = new Version(num); } catch { r.Version = null; }
+            // GitHub 侧地址保留作回退候选
+            r.ExeUrl = RepoUrl + "/releases/download/" + r.Tag + "/ZhubHub-Setup.exe";
+            return r;
+        }
+
+        // Gitee 附件 JSON 不带 size：用 HEAD 取 Content-Length 补全包大小
+        private static long HeadSize(string url)
+        {
+            try
+            {
+                PrepareTls();
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "HEAD";
+                req.UserAgent = "ZhubHub-Updater";
+                req.Timeout = 5000;
+                req.ReadWriteTimeout = 5000;
+                req.AllowAutoRedirect = true;
+                req.KeepAlive = false;
+                using (var resp = (HttpWebResponse)req.GetResponse()) return resp.ContentLength;
+            }
+            catch { return 0; }
+        }
+
+        // Gitee 节点测速/探测用的真实附件地址（Release 不存在时返回 null）
+        private static string GiteeProbeUrl()
+        {
+            try
+            {
+                string gj = Get(GiteeApiLatest, "application/json", 5);
+                Match m = Regex.Match(gj, "\"browser_download_url\"\\s*:\\s*\"([^\"]+\\.exe)\"");
+                if (m.Success) return m.Groups[1].Value;
+            }
+            catch { }
+            return null;
+        }
+
+        private static string GiteeUrlOf(Release r)
+        {
+            if (!string.IsNullOrEmpty(r.GiteeExeUrl)) return r.GiteeExeUrl;
+            if (!string.IsNullOrEmpty(r.Tag)) return GiteeRepoUrl + "/releases/download/" + r.Tag + "/ZhubHub-Setup.exe";
+            return null;
         }
 
         private static Release ParseApi(string json, string source)
@@ -227,21 +320,18 @@ namespace ZhubHub
             return s.Replace("\\r\\n", "\n").Replace("\\n", "\n").Replace("\\r", "\n")
                     .Replace("\\t", "  ").Replace("\\\"", "\"").Replace("\\\\", "\\");
         }
-        // 组合下载候选：直连资产接口（302 到 objects 域名，通常最快）→ 直连发布地址 → 各镜像
+        // 组合下载候选：Gitee 官方 → 直连资产接口 → 直连发布地址
         private static List<string> BuildCandidates(Release r)
         {
             var list = new List<string>();
+            string gu = GiteeUrlOf(r);
+            if (gu != null) list.Add(gu);
             string assetApi = string.IsNullOrEmpty(r.ExeAssetId)
                 ? null
                 : "https://api.github.com/repos/" + Owner + "/" + Repo + "/releases/assets/" + r.ExeAssetId;
 
             if (assetApi != null) list.Add(assetApi);
             if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(r.ExeUrl);
-            foreach (string m in EffectiveMirrors())
-            {
-                if (assetApi != null) list.Add(m + assetApi);
-                if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(m + r.ExeUrl);
-            }
             return list;
         }
 
@@ -250,6 +340,244 @@ namespace ZhubHub
             public string Url;
             public string Label;
             public double Kbps;
+            public string Prefix;      // 节点前缀，"" = GitHub 直连
+            public int LatencyMs;      // 首包延迟
+            public string Error;       // 不可用时的原因
+        }
+
+        // ================= 下载节点：健康度 + 排序 =================
+
+        public class NodeStat
+        {
+            public string Prefix = "";      // "" = GitHub 直连
+            public double Kbps;             // 最近一次实测吞吐 KB/s，0 = 不可用
+            public int LatencyMs;           // 首包延迟
+            public int Ok;                  // 成功次数
+            public int Fail;                // 失败次数
+            public int ConsecutiveFail;     // 连续失败次数
+            public long LastOkTicks;        // 最后可用时间（UTC ticks）
+            public long SkipUntilTicks;     // 临时跳过截止（UTC ticks）
+        }
+
+        private static readonly List<NodeStat> _stats = new List<NodeStat>();
+        private static readonly object _statGate = new object();
+        private static string[] _autoOrder;      // 启动测速得到的节点顺序
+        private static bool _autoProbed;
+
+        // 手动/自定义模式下，所选节点失败时是否自动回退到其它节点
+        public static bool Fallback = true;
+
+        // 每换一个下载通道回调一次（节点名），界面据此显示"正在用 xx 下载"
+        public static Action<string> ChannelChanged;
+
+        public static NodeStat StatOf(string prefix)
+        {
+            string p = prefix ?? "";
+            lock (_statGate)
+            {
+                foreach (NodeStat s in _stats) if (s.Prefix == p) return s;
+                NodeStat n = new NodeStat();
+                n.Prefix = p;
+                _stats.Add(n);
+                return n;
+            }
+        }
+
+        public static List<NodeStat> SnapshotStats()
+        {
+            lock (_statGate) { return new List<NodeStat>(_stats); }
+        }
+
+        // 持久化：prefix|kbps|latency|ok|fail|lastOkTicks|skipUntilTicks|consecutiveFail
+        public static List<string> StatsLines()
+        {
+            var lines = new List<string>();
+            lock (_statGate)
+            {
+                foreach (NodeStat s in _stats)
+                {
+                    lines.Add(string.Join("|", new string[]
+                    {
+                        s.Prefix,
+                        s.Kbps.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture),
+                        s.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        s.Ok.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        s.Fail.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        s.LastOkTicks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        s.SkipUntilTicks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        s.ConsecutiveFail.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    }));
+                }
+            }
+            return lines;
+        }
+
+        public static void RestoreStats(List<string> lines)
+        {
+            if (lines == null) return;
+            lock (_statGate)
+            {
+                foreach (string line in lines)
+                {
+                    if (string.IsNullOrEmpty(line)) continue;
+                    string[] p = line.Split('|');
+                    if (p.Length < 8) continue;
+                    NodeStat s = new NodeStat();
+                    s.Prefix = p[0];
+                    double k; int i; long l;
+                    if (double.TryParse(p[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out k)) s.Kbps = k;
+                    if (int.TryParse(p[2], out i)) s.LatencyMs = i;
+                    if (int.TryParse(p[3], out i)) s.Ok = i;
+                    if (int.TryParse(p[4], out i)) s.Fail = i;
+                    if (long.TryParse(p[5], out l)) s.LastOkTicks = l;
+                    if (long.TryParse(p[6], out l)) s.SkipUntilTicks = l;
+                    if (int.TryParse(p[7], out i)) s.ConsecutiveFail = i;
+                    bool exists = false;
+                    foreach (NodeStat o in _stats) if (o.Prefix == s.Prefix) { exists = true; break; }
+                    if (!exists) _stats.Add(s);
+                }
+            }
+        }
+
+        public static void ClearSkips()
+        {
+            lock (_statGate)
+            {
+                foreach (NodeStat s in _stats) { s.SkipUntilTicks = 0; s.ConsecutiveFail = 0; }
+            }
+        }
+
+        // 参与排序的全部节点：只有 Gitee 官方（默认）与 GitHub 直连（回退）
+        public static string[] NodeList()
+        {
+            return new string[] { GiteeNode, "" };
+        }
+
+        public static bool IsSkipped(string prefix)
+        {
+            NodeStat s = StatOf(prefix);
+            return s.SkipUntilTicks > DateTime.UtcNow.Ticks;
+        }
+
+        public static void MarkOk(string prefix, double kbps, int latencyMs)
+        {
+            NodeStat s = StatOf(prefix);
+            lock (_statGate)
+            {
+                s.Ok++;
+                s.ConsecutiveFail = 0;
+                if (kbps > 0) s.Kbps = kbps;
+                if (latencyMs > 0) s.LatencyMs = latencyMs;
+                s.LastOkTicks = DateTime.UtcNow.Ticks;
+                s.SkipUntilTicks = 0;
+            }
+        }
+
+        // 连续失败两次的节点临时跳过 10 分钟，避免每次都去撞死链
+        public static void MarkFail(string prefix)
+        {
+            NodeStat s = StatOf(prefix);
+            lock (_statGate)
+            {
+                s.Fail++;
+                s.ConsecutiveFail++;
+                if (s.ConsecutiveFail >= 2) s.SkipUntilTicks = DateTime.UtcNow.AddMinutes(10).Ticks;
+            }
+        }
+
+        public static string NodeLabel(string prefix)
+        {
+            if (prefix == GiteeNode) return "Gitee 官方";
+            if (string.IsNullOrEmpty(prefix)) return "GitHub 直连";
+            return HostOf(prefix);
+        }
+
+        // 由下载地址反推节点前缀
+        public static string PrefixOfUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return "";
+            if (url.IndexOf("gitee.com", StringComparison.OrdinalIgnoreCase) >= 0) return GiteeNode;
+            if (url.StartsWith("https://api.github.com", StringComparison.OrdinalIgnoreCase) ||
+                url.StartsWith("https://github.com", StringComparison.OrdinalIgnoreCase)) return "";
+            foreach (string m in Mirrors)
+                if (url.StartsWith(m, StringComparison.OrdinalIgnoreCase)) return m;
+            if (!string.IsNullOrEmpty(MirrorCustom) && url.StartsWith(MirrorCustom, StringComparison.OrdinalIgnoreCase))
+                return MirrorCustom;
+            int i = url.IndexOf("//");
+            if (i < 0) return "";
+            int j = url.IndexOf('/', i + 2);
+            return j > 0 ? url.Substring(0, j + 1) : url;
+        }
+
+        // 测一遍全部节点：吞吐 + 首包延迟，写回健康度并排好顺序（最长约 8 秒）
+        public static List<Channel> ProbeNodes(Action<int, int> onProgress)
+        {
+            string[] nodes = NodeList();
+            string exe = RepoUrl + "/releases/latest/download/ZhubHub-Setup.exe";
+            var list = new List<Channel>();
+            var threads = new List<System.Threading.Thread>();
+            var gate = new object();
+            int done = 0;
+
+            foreach (string prefix in nodes)
+            {
+                string p = prefix;
+                var th = new System.Threading.Thread(new System.Threading.ThreadStart(delegate
+                {
+                    string url = p == GiteeNode ? GiteeProbeUrl() : (p.Length == 0 ? exe : p + exe);
+                    int lat = 0;
+                    string err = null;
+                    double kbps = 0;
+                    if (url == null) err = "Gitee 暂无 Release 附件";
+                    else kbps = Measure2(url, out lat, out err);
+                    var ch = new Channel();
+                    ch.Url = url;
+                    ch.Prefix = p;
+                    ch.Label = NodeLabel(p);
+                    ch.Kbps = kbps;
+                    ch.LatencyMs = lat;
+                    ch.Error = err;
+                    lock (gate)
+                    {
+                        list.Add(ch);
+                        done++;
+                        if (kbps > 0) MarkOk(p, kbps, lat);
+                        else MarkFail(p);
+                    }
+                    if (onProgress != null) { try { onProgress(done, nodes.Length); } catch { } }
+                }));
+                th.IsBackground = true;
+                threads.Add(th);
+                th.Start();
+            }
+            foreach (var th in threads) th.Join(8000);
+
+            lock (gate)
+            {
+                list.Sort(delegate(Channel a, Channel b) { return b.Kbps.CompareTo(a.Kbps); });
+                var order = new List<string>();
+                foreach (Channel c in list) if (c.Kbps > 0 && !order.Contains(c.Prefix)) order.Add(c.Prefix);
+                foreach (Channel c in list) if (!order.Contains(c.Prefix)) order.Add(c.Prefix);
+                lock (_statGate)
+                {
+                    _autoOrder = order.ToArray();
+                    _autoProbed = true;
+                }
+                return new List<Channel>(list);
+            }
+        }
+
+        // 默认顺序固定：Gitee 官方优先，GitHub 直连回退（不再按测速改顺序）
+        public static string[] AutoOrder()
+        {
+            return new string[] { GiteeNode, "" };
+        }
+
+        public static bool AutoProbed { get { lock (_statGate) { return _autoProbed; } } }
+
+        public static void ResetAutoOrder()
+        {
+            lock (_statGate) { _autoOrder = null; _autoProbed = false; }
         }
 
         // 每条通道先并行取 256KB 样本测速，按实测速度排序（最长等 9 秒）
@@ -258,15 +586,15 @@ namespace ZhubHub
             return ProbeUrls(BuildCandidates(r));
         }
 
-        // 设置页“一键测速”：直连 + 全部内置镜像 + 自定义镜像，横向对比速度
+        // 设置页“重新测速”：Gitee 官方 + GitHub 直连横向对比
         public static List<Channel> ProbeAllMirrors()
         {
             var r = new Release();
             r.ExeUrl = RepoUrl + "/releases/latest/download/ZhubHub-Setup.exe";
             var urls = new List<string>();
+            string gu = GiteeProbeUrl();
+            if (gu != null) urls.Add(gu);
             urls.Add(r.ExeUrl);
-            foreach (string m in Mirrors) urls.Add(m + r.ExeUrl);
-            if (!string.IsNullOrEmpty(MirrorCustom)) urls.Add(MirrorCustom + r.ExeUrl);
             return ProbeUrls(urls);
         }
 
@@ -306,6 +634,7 @@ namespace ZhubHub
             int i = u.IndexOf("//") + 2;
             int j = u.IndexOf('/', i);
             string host = j > i ? u.Substring(i, j - i) : "镜像";
+            if (host.Equals("gitee.com", StringComparison.OrdinalIgnoreCase)) return "Gitee 官方";
             if (host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
                 host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase)) return "GitHub 直连";
             return host;
@@ -313,6 +642,16 @@ namespace ZhubHub
 
         private static double Measure(string url)
         {
+            int lat;
+            string err;
+            return Measure2(url, out lat, out err);
+        }
+
+        // 取 256KB 样本测吞吐，同时记首包延迟；样本太小或出错都算不可用
+        private static double Measure2(string url, out int latencyMs, out string err)
+        {
+            latencyMs = 0;
+            err = null;
             try
             {
                 PrepareTls();
@@ -328,6 +667,7 @@ namespace ZhubHub
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 using (Stream s = resp.GetResponseStream())
                 {
+                    latencyMs = (int)sw.ElapsedMilliseconds;
                     byte[] buf = new byte[64 * 1024];
                     long got = 0;
                     while (got < 262144 && sw.ElapsedMilliseconds < 6000)
@@ -336,74 +676,132 @@ namespace ZhubHub
                         if (n <= 0) break;
                         got += n;
                     }
-                    if (got < 32 * 1024) return 0;
-                    return got / 1024.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.001);
+                    if (got < 32 * 1024) { err = "取到的数据太少"; return 0; }
+                    // 吞吐只算首包之后的时间，避免把延迟算进速度
+                    double secs = Math.Max((sw.ElapsedMilliseconds - latencyMs) / 1000.0, 0.05);
+                    return got / 1024.0 / secs;
                 }
             }
-            catch { return 0; }
+            catch (Exception ex)
+            {
+                err = ex.Message;
+                return 0;
+            }
         }
 
-        // 自动模式：先测速再按速度依次尝试；手动/自定义模式：跳过测速，直接用选中的源，失败才回退其它源。
-        // 两轮：第一轮沿用已下好的残片续传，第二轮清空残片重来
+        // 按当前策略排好下载通道：
+        //   自动     —— 用启动时测出来的节点顺序（不再每次下载都重测）
+        //   手动/自定义 —— 所选节点排最前；回退开关决定失败后是否换其它节点
+        // 临时跳过的节点排到最后；两轮尝试，第一轮沿用残片续传，第二轮清空残片重来。
         public static Action<string> Log;
+
+        private static Channel MkChannel2(string prefix, string url)
+        {
+            var c = new Channel();
+            c.Prefix = prefix ?? "";
+            c.Url = (c.Prefix.Length == 0 || c.Prefix == GiteeNode) ? url : c.Prefix + url;
+            c.Label = NodeLabel(c.Prefix);
+            c.Kbps = 0;
+            return c;
+        }
+
+        private static List<Channel> BuildRanked(Release r)
+        {
+            string assetApi = string.IsNullOrEmpty(r.ExeAssetId)
+                ? null
+                : "https://api.github.com/repos/" + Owner + "/" + Repo + "/releases/assets/" + r.ExeAssetId;
+
+            string mode = MirrorMode;
+            var order = new List<string>();
+            if (mode == "manual")
+            {
+                string p = (MirrorManual == "direct" || string.IsNullOrEmpty(MirrorManual)) ? "" : MirrorManual;
+                order.Add(p);
+                if (Fallback) foreach (string n in NodeList()) if (!order.Contains(n)) order.Add(n);
+            }
+            else if (mode == "custom")
+            {
+                string p = MirrorCustom ?? "";
+                if (p.Length > 0) order.Add(p);
+                if (Fallback) foreach (string n in NodeList()) if (!order.Contains(n)) order.Add(n);
+            }
+            else
+            {
+                foreach (string n in AutoOrder()) if (!order.Contains(n)) order.Add(n);
+                foreach (string n in NodeList()) if (!order.Contains(n)) order.Add(n);
+            }
+
+            bool locked = (mode == "manual" || mode == "custom") && !Fallback && order.Count > 0;
+            if (locked) order = new List<string> { order[0] };
+
+            // 临时跳过的节点排到最后（全部被跳过时仍然会试）
+            var finalOrder = new List<string>();
+            var skipped = new List<string>();
+            foreach (string n in order) { if (IsSkipped(n)) skipped.Add(n); else finalOrder.Add(n); }
+            if (!locked) finalOrder.AddRange(skipped);
+
+            var list = new List<Channel>();
+            foreach (string p in finalOrder)
+            {
+                if (p == GiteeNode)
+                {
+                    string gu = GiteeUrlOf(r);
+                    if (gu != null) list.Add(MkChannel2(p, gu));
+                    continue;
+                }
+                if (assetApi != null) list.Add(MkChannel2(p, assetApi));
+                if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(MkChannel2(p, r.ExeUrl));
+            }
+            return list;
+        }
 
         public static string Download(Release r, Action<int, double> progress)
         {
-            bool probed = MirrorMode == "auto";
-            var ranked = probed ? Probe(r) : BuildOrderedNoProbe(r);
+            List<Channel> ranked = BuildRanked(r);
             if (ranked.Count == 0) throw new Exception("没有可用的下载通道");
 
             string err = null;
             foreach (Channel ch in ranked)
             {
-                try { return DownloadResume(ch.Url, r.Size, progress); }
+                if (ChannelChanged != null) { try { ChannelChanged(ch.Label); } catch { } }
+                try
+                {
+                    string f = DownloadResume(ch.Url, r.Size, progress);
+                    MarkOk(ch.Prefix, 0, 0);
+                    return f;
+                }
                 catch (Exception ex)
                 {
                     err = ch.Label + "：" + ex.Message;
+                    MarkFail(ch.Prefix);
                     if (Log != null) Log("fail#1 " + err);
                 }
             }
 
+            // 第一轮全失败：清掉残片重来；自动模式顺便重新测一遍顺序
             ResetPart();
+            if (MirrorMode == "auto")
+            {
+                try { ProbeNodes(null); } catch { }
+                ranked = BuildRanked(r);
+            }
             foreach (Channel ch in ranked)
             {
-                if (probed && ch.Kbps <= 0) continue;
-                try { return DownloadResume(ch.Url, r.Size, progress); }
+                if (ChannelChanged != null) { try { ChannelChanged(ch.Label); } catch { } }
+                try
+                {
+                    string f = DownloadResume(ch.Url, r.Size, progress);
+                    MarkOk(ch.Prefix, 0, 0);
+                    return f;
+                }
                 catch (Exception ex)
                 {
                     err = ch.Label + "：" + ex.Message;
+                    MarkFail(ch.Prefix);
                     if (Log != null) Log("fail#2 " + err);
                 }
             }
             throw new Exception(err ?? "所有下载通道都失败");
-        }
-
-        // 手动/自定义：不测速，选中的源排最前，直连与其余内置镜像仅作失败兜底
-        private static List<Channel> BuildOrderedNoProbe(Release r)
-        {
-            var list = new List<Channel>();
-            string assetApi = string.IsNullOrEmpty(r.ExeAssetId)
-                ? null
-                : "https://api.github.com/repos/" + Owner + "/" + Repo + "/releases/assets/" + r.ExeAssetId;
-
-            string prefix = null;
-            if (MirrorMode == "manual" && MirrorManual != "direct" && !string.IsNullOrEmpty(MirrorManual)) prefix = MirrorManual;
-            else if (MirrorMode == "custom" && !string.IsNullOrEmpty(MirrorCustom)) prefix = MirrorCustom;
-
-            if (prefix != null)
-            {
-                if (assetApi != null) list.Add(MkChannel(prefix + assetApi));
-                if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(MkChannel(prefix + r.ExeUrl));
-            }
-            if (assetApi != null) list.Add(MkChannel(assetApi));
-            if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(MkChannel(r.ExeUrl));
-            foreach (string m in Mirrors)
-            {
-                if (prefix != null && m == prefix) continue;
-                if (assetApi != null) list.Add(MkChannel(m + assetApi));
-                if (!string.IsNullOrEmpty(r.ExeUrl)) list.Add(MkChannel(m + r.ExeUrl));
-            }
-            return list;
         }
 
         private static Channel MkChannel(string u)

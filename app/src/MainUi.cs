@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -17,7 +17,7 @@ using System.Windows.Threading;
 
 namespace ZhubHub
 {
-    internal sealed class MainUi
+    internal sealed partial class MainUi
     {
         private readonly Window _win;
         private AudioSession _audio;
@@ -38,6 +38,8 @@ namespace ZhubHub
         private Border _pillUpdate;
         private TextBlock _txtUpdate, _btnCheckUpdateText, _setUpdateTip;
         private ContentControl _pageHost;
+        private ScrollViewer _overviewScroll;
+        private TextBlock _icoApo, _icoMute, _icoMicMute, _txtRailDriver;
         private Ellipse _dotApo, _dotDevice, _volumeThumb, _switchMuteThumb;
         private TextBlock _txtApo, _txtDeviceName, _txtDeviceStatus, _txtVolume, _txtMuteSub,
                           _txtDeviceId, _txtDriver, _txtFormat,
@@ -45,6 +47,7 @@ namespace ZhubHub
         private Grid _volumeTrack;
         private Border _volumeFill;
         private readonly Border[] _nav = new Border[5];
+        private readonly Border[] _navTint = new Border[5];
         private readonly TextBlock[] _navText = new TextBlock[5];
         private readonly TextBlock[] _navIcon = new TextBlock[5];
 
@@ -81,13 +84,97 @@ namespace ZhubHub
         private int _waveBarCount;
         private int _waveSilentTicks;
 
-        private static readonly Color CAccent = Color.FromRgb(0xC3, 0x3B, 0x2E);        private static readonly Color CAccentSoft = Color.FromRgb(0xFB, 0xED, 0xEB);
-        private static readonly Color CFg = Color.FromRgb(0x18, 0x1B, 0x1E);
-        private static readonly Color CMuted = Color.FromRgb(0x5F, 0x66, 0x6C);
-        private static readonly Color CFaint = Color.FromRgb(0x8A, 0x91, 0x99);
-        private static readonly Color CGreen = Color.FromRgb(0x3F, 0x7A, 0x5A);
+        private static readonly Color CAccent = Color.FromRgb(0xD8, 0x3A, 0x2E);        private static readonly Color CAccentSoft = Color.FromRgb(0xFD, 0xEC, 0xEA);
+        private static readonly Color CFg = Color.FromRgb(0x15, 0x18, 0x1C);
+        private static readonly Color CMuted = Color.FromRgb(0x5B, 0x63, 0x6B);
+        private static readonly Color CFaint = Color.FromRgb(0x8E, 0x95, 0x9D);
+        private static readonly Color CGreen = Color.FromRgb(0x2E, 0x9E, 0x6E);
+        private static readonly Color CLine = Color.FromRgb(0xE2, 0xE7, 0xED);
+        private static readonly Color CChip = Color.FromRgb(0xF4, 0xF6, 0xF9);
 
         private static readonly string[] PageTitles = { "概览", "音效", "均衡器", "麦克风", "设置" };
+
+        // 线稿图标（资源名 icons.<key>.png）：形状来自蒙版，颜色由调用方给
+        private static readonly Dictionary<string, ImageSource> _iconCache = new Dictionary<string, ImageSource>();
+
+        // 12 个官方 EQ 预设一一对应的游戏线稿图标
+        private static readonly string[] EqIconKeys =
+        {
+            "g_3a", "g_valorant", "g_deltafire", "g_deltafull", "g_pubg", "g_cs2",
+            "g_cf", "g_apex", "g_peace", "g_breakout", "g_naraka", "g_ow"
+        };
+
+        private static string FxIconKey(string id)
+        {
+            switch (id)
+            {
+                case "surround": return "fx_surround";
+                case "brilliant": return "fx_bright";
+                case "bass": return "fx_bass";
+                case "smartvol": return "fx_smartvol";
+                case "clarity": return "fx_voice";
+                case "surroundmax": return "fx_expand";
+                case "micnr": return "mfx_denoise";
+                case "magicvoice": return "mfx_magic";
+                default: return null;
+            }
+        }
+
+        // 概览页快捷行空间窄，去掉 "Xear " 前缀，完整名称在音效页保留
+        private static string ShortFxName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return name;
+            return name.StartsWith("Xear ", StringComparison.Ordinal) ? name.Substring(5) : name;
+        }
+
+        private static ImageSource IconSource(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+            ImageSource cached;
+            if (_iconCache.TryGetValue(key, out cached)) return cached;
+
+            ImageSource src = null;
+            try
+            {
+                using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("icons." + key + ".png"))
+                {
+                    if (s != null)
+                    {
+                        var bi = new BitmapImage();
+                        bi.BeginInit();
+                        bi.CacheOption = BitmapCacheOption.OnLoad;
+                        bi.StreamSource = s;
+                        bi.EndInit();
+                        bi.Freeze();
+                        src = bi;
+                    }
+                }
+            }
+            catch { src = null; }
+
+            _iconCache[key] = src;
+            return src;
+        }
+
+        // 用蒙版给线稿上色：选中态反白、未选中态灰，形状不变
+        private static FrameworkElement Icon(string key, double size, Color color)
+        {
+            var b = new Border();
+            b.Width = size;
+            b.Height = size;
+            b.IsHitTestVisible = false;
+            ImageSource src = IconSource(key);
+            if (src == null)
+            {
+                b.Background = Brushes.Transparent;
+                return b;
+            }
+            b.Background = new SolidColorBrush(color);
+            var brush = new ImageBrush(src);
+            brush.Stretch = Stretch.Uniform;
+            b.OpacityMask = brush;
+            return b;
+        }
 
         // 均衡器状态
         private Canvas _eqAxis, _eqRules;
@@ -99,11 +186,14 @@ namespace ZhubHub
         private TextBlock _eqValue, _eqState;
         private double[] _gains = new double[10];
         private readonly List<Border> _eqPresetChips = new List<Border>();
+        private readonly List<FrameworkElement> _eqPresetIcons = new List<FrameworkElement>();
         private StackPanel _eqMyPresets;
         private TextBlock _eqMyEmpty;
         private Border _eqOnSwitch;
         private Ellipse _eqOnDot;
         private TextBlock _eqOnText;
+        private Border _ovEqOnSwitch;
+        private Ellipse _ovEqOnThumb;
         private bool _eqOn = true;
         private int _eqActive = -1;
         private int _eqDragBand = -1;
@@ -115,7 +205,17 @@ namespace ZhubHub
             _settings = AppSettings.Load();
             AppUpdate.MirrorMode = _settings.MirrorMode;
             AppUpdate.MirrorManual = _settings.MirrorManual;
-            AppUpdate.MirrorCustom = _settings.MirrorCustom;
+            AppUpdate.MirrorCustom = "";
+            // 旧版遗留的自定义模式 / 镜像手动值收敛到两节点体系
+            if (_settings.MirrorMode == "custom") _settings.MirrorMode = "auto";
+            if (_settings.MirrorMode == "manual" && _settings.MirrorManual != "direct"
+                && _settings.MirrorManual.Length > 0 && _settings.MirrorManual != AppUpdate.GiteeNode)
+            { _settings.MirrorMode = "auto"; _settings.MirrorManual = ""; }
+            AppUpdate.MirrorMode = _settings.MirrorMode;
+            AppUpdate.MirrorManual = _settings.MirrorManual;
+            AppUpdate.Fallback = _settings.MirrorFallback;
+            AppUpdate.RestoreStats(_settings.MirrorStats);
+            StartLaunchProbe();
             _effects = FxCatalog.Create();
             _micEffects = FxCatalog.CreateMic();
             Resolve();
@@ -125,6 +225,7 @@ namespace ZhubHub
             InstallWindowResize();
             Refresh();
             StartUpdateWatch();
+            StartGameWatch();
             if (initialPage > 0) SelectNav(initialPage);
             _win.Activated += delegate { Refresh(); };
             _win.Loaded += delegate { ApplyWindowIcon(); };
@@ -199,6 +300,28 @@ namespace ZhubHub
                 catch { }
             }
 
+            // 概览页设备卡里的耳机实拍图（竹林鸟朱雀 ZG3 黑红，透明底）
+            var headset = Find<Image>("imgHeadset");
+            if (headset != null)
+            {
+                try
+                {
+                    using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("headset.png"))
+                    {
+                        if (s != null)
+                        {
+                            var bi = new BitmapImage();
+                            bi.BeginInit();
+                            bi.CacheOption = BitmapCacheOption.OnLoad;
+                            bi.StreamSource = s;
+                            bi.EndInit();
+                            headset.Source = bi;
+                        }
+                    }
+                }
+                catch { }
+            }
+
             _pillApo = Find<Border>("pillApo");
             _pillUpdate = Find<Border>("pillUpdate");
             _txtUpdate = Find<TextBlock>("txtUpdate");
@@ -221,6 +344,16 @@ namespace ZhubHub
             _txtPageTitle = Find<TextBlock>("txtPageTitle");
             _pageOverlay = Find<Border>("pageOverlay");
             _pageHost = Find<ContentControl>("pageHost");
+            _overviewScroll = Find<ScrollViewer>("overviewScroll");
+            _icoApo = Find<TextBlock>("icoApo");
+            _icoMute = Find<TextBlock>("icoMute");
+            _icoMicMute = Find<TextBlock>("icoMicMute");
+            _txtRailDriver = Find<TextBlock>("txtRailDriver");
+            // 左下角显示本程序当前版本号（驱动版本在概览页与设置页里看）
+            if (_txtRailDriver != null)
+                _txtRailDriver.Text = "v" + Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+            TextBlock lnkDevMore = Find<TextBlock>("lnkDevMore");
+            if (lnkDevMore != null) lnkDevMore.MouseLeftButtonUp += delegate { SelectNav(4); };
 
             _volumeTrack = Find<Grid>("volumeTrack");
             _volumeFill = Find<Border>("volumeFill");
@@ -254,6 +387,7 @@ namespace ZhubHub
             for (int i = 0; i < 5; i++)
             {
                 _nav[i] = Find<Border>("nav" + i);
+                _navTint[i] = Find<Border>("nav" + i + "Tint");
                 _navText[i] = Find<TextBlock>("nav" + i + "Text");
                 _navIcon[i] = Find<TextBlock>("nav" + i + "Icon");
             }
@@ -504,8 +638,19 @@ namespace ZhubHub
             _btnRepair = btnRepair;
             if (btnRepair != null) btnRepair.PreviewMouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; RunRepair(); };
 
+            Border btnPlaza = Find<Border>("btnPlaza");
+            if (btnPlaza != null) btnPlaza.MouseLeftButtonUp += delegate { OpenPlaza(null, false); };
+
             TextBlock lnkEq = Find<TextBlock>("lnkEqMore");
             if (lnkEq != null) lnkEq.MouseLeftButtonUp += delegate { SelectNav(2); };
+
+            _ovEqOnSwitch = Find<Border>("ovEqOnSwitch");
+            _ovEqOnThumb = Find<Ellipse>("ovEqOnThumb");
+            if (_ovEqOnSwitch != null) _ovEqOnSwitch.MouseLeftButtonUp += delegate { ToggleEqOn(); };
+            _ovManageBtn = Find<TextBlock>("btnOvEqManage");
+            _ovEqHint = Find<TextBlock>("ovEqHint");
+            if (_ovManageBtn != null) _ovManageBtn.MouseLeftButtonUp += delegate { ToggleOvManage(); };
+            UpdateEqOnUi();
 
             TextBlock lnkUpdate = Find<TextBlock>("lnkUpdate");
             if (lnkUpdate != null)
@@ -591,14 +736,20 @@ namespace ZhubHub
             if (_ovMicMuteSwitch != null)
                 _ovMicMuteSwitch.Background = _ovMicMuted
                     ? new SolidColorBrush(CAccent)
-                    : new SolidColorBrush(Color.FromRgb(0xDD, 0xE0, 0xE3));
+                    : new SolidColorBrush(Color.FromRgb(0xD9, 0xDD, 0xE2));
             if (_ovMicMuteThumb != null)
             {
                 _ovMicMuteThumb.HorizontalAlignment = _ovMicMuted ? HorizontalAlignment.Right : HorizontalAlignment.Left;
                 _ovMicMuteThumb.Margin = _ovMicMuted ? new Thickness(0, 0, 2, 0) : new Thickness(2, 0, 0, 0);
             }
             if (_ovMicMuteText != null)
-                _ovMicMuteText.Text = !alive ? "未连接" : (_ovMicMuted ? "已静音" : "当前未静音");
+                _ovMicMuteText.Text = !alive ? "未连接" : (_ovMicMuted ? "已静音" : "未静音");
+            if (_ovMicMuteText != null) _ovMicMuteText.Foreground = new SolidColorBrush(_ovMicMuted ? CAccent : CMuted);
+            if (_icoMicMute != null)
+            {
+                _icoMicMute.Text = _ovMicMuted ? "\uE74F" : "\uE720";
+                _icoMicMute.Foreground = new SolidColorBrush(_ovMicMuted ? CAccent : CMuted);
+            }
         }
 
         private void SetOverviewMicFromX(double x)
@@ -904,7 +1055,7 @@ namespace ZhubHub
                 _txtFxQuick.Foreground = new SolidColorBrush(!usable ? CMuted : (on > 0 ? CAccent : CMuted));
             }
             if (_pillFxQuick != null)
-                _pillFxQuick.Background = new SolidColorBrush(usable && on > 0 ? CAccentSoft : Color.FromRgb(0xF2, 0xF3, 0xF5));
+                _pillFxQuick.Background = new SolidColorBrush(usable && on > 0 ? CAccentSoft : CChip);
             if (_txtFxQuickSub != null)
                 _txtFxQuickSub.Text = usable
                     ? (on > 0 ? "已开启 " + on + " 项 · 点亮的按钮再点一下关闭" : "点一下开启，再点关闭")
@@ -918,22 +1069,54 @@ namespace ZhubHub
                 bool active = fx.Enabled;
 
                 var b = new Border();
-                b.CornerRadius = new CornerRadius(8);
-                b.Padding = new Thickness(8, 7, 8, 7);
-                b.Margin = new Thickness(0, 0, 6, 6);
+                b.CornerRadius = new CornerRadius(12);
+                b.Padding = new Thickness(10, 9, 10, 9);
+                b.Margin = new Thickness(0, 0, 8, 8);
                 b.Cursor = usable ? Cursors.Hand : Cursors.Arrow;
-                b.Background = new SolidColorBrush(active ? CAccentSoft : Color.FromRgb(0xF7, 0xF8, 0xFA));
+                b.Background = new SolidColorBrush(active ? CAccentSoft : Color.FromRgb(0xF7, 0xF9, 0xFC));
                 b.BorderThickness = new Thickness(1);
-                b.BorderBrush = new SolidColorBrush(active ? Color.FromRgb(0xE8, 0xC3, 0xBE) : Color.FromRgb(0xED, 0xEF, 0xF2));
+                b.BorderBrush = new SolidColorBrush(active ? Color.FromRgb(0xF3, 0xC9, 0xC4) : CLine);
+
+                var row = new Grid();
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                FrameworkElement icon = Icon(FxIconKey(fx.Id), 20, active ? CAccent : CMuted);
+                icon.VerticalAlignment = VerticalAlignment.Center;
+                icon.Margin = new Thickness(0, 0, 8, 0);
+                Grid.SetColumn(icon, 0);
+                row.Children.Add(icon);
 
                 var t = new TextBlock();
-                t.Text = fx.Name;
-                t.FontSize = 11;
+                t.Text = ShortFxName(fx.Name);
+                t.FontSize = 12;
                 t.TextTrimming = TextTrimming.CharacterEllipsis;
-                t.TextAlignment = TextAlignment.Center;
+                t.VerticalAlignment = VerticalAlignment.Center;
+                t.Margin = new Thickness(0, 0, 6, 0);
                 t.Foreground = new SolidColorBrush(active ? CAccent : CFg);
                 if (active) t.FontWeight = FontWeights.SemiBold;
-                b.Child = t;
+                Grid.SetColumn(t, 1);
+                row.Children.Add(t);
+
+                // 迷你开关：一眼看出开没开
+                var sw = new Border();
+                sw.Width = 30;
+                sw.Height = 17;
+                sw.CornerRadius = new CornerRadius(8.5);
+                sw.VerticalAlignment = VerticalAlignment.Center;
+                sw.Background = new SolidColorBrush(active ? CAccent : Color.FromRgb(0xD9, 0xDD, 0xE2));
+                var dot = new Ellipse();
+                dot.Width = 13;
+                dot.Height = 13;
+                dot.Fill = Brushes.White;
+                dot.HorizontalAlignment = active ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+                dot.Margin = new Thickness(2, 0, 2, 0);
+                sw.Child = dot;
+                Grid.SetColumn(sw, 2);
+                row.Children.Add(sw);
+
+                b.Child = row;
 
                 FxEffect cur = fx;
                 b.MouseLeftButtonUp += delegate { ToggleFxOne(cur); };
@@ -1012,14 +1195,14 @@ namespace ZhubHub
             int b = _device.Battery;
             if (b < 0)
             {
-                _pillBattery.Background = new SolidColorBrush(Color.FromRgb(0xF2, 0xF3, 0xF5));
+                _pillBattery.Background = new SolidColorBrush(CChip);
                 _txtBattery.Text = "电量 —";
                 if (_txtOvBattery != null) _txtOvBattery.Text = "未读取";
                 _txtBattery.Foreground = new SolidColorBrush(CFaint);
                 return;
             }
             bool low = b <= 20;
-            _pillBattery.Background = new SolidColorBrush(low ? CAccentSoft : Color.FromRgb(0xEA, 0xF2, 0xED));
+            _pillBattery.Background = new SolidColorBrush(low ? CAccentSoft : Color.FromRgb(0xE6, 0xF5, 0xEE));
             _txtBattery.Text = "电量 " + b + "%";
             if (_txtOvBattery != null) _txtOvBattery.Text = b + "%";
             _txtBattery.Foreground = new SolidColorBrush(low ? CAccent : CGreen);
@@ -1087,47 +1270,20 @@ namespace ZhubHub
             eqSub.Text = IsBluetooth()
                 ? "蓝牙模式 · 不可用"
                 : "10 段 · " + _settings.EqPreset + (_eqOn ? "" : " · 已关闭");
+            RefreshOvHint();
         }
 
         private void BuildOverviewEq()
         {
+            // 概览页也能看到均衡器总开关的真实状态：以驱动里的值为准
+            if (_fx != null && _fx.Bound) { try { _eqOn = _fx.ReadEqOn(); } catch { } }
+            UpdateEqOnUi();
             RefreshOverviewEqSub();
             System.Windows.Controls.Primitives.UniformGrid host = Find<System.Windows.Controls.Primitives.UniformGrid>("eqQuick");
             if (host == null) return;
             host.Children.Clear();
             bool bt = IsBluetooth();
-
-            for (int i = 0; i < EqOfficial.Count; i++)
-            {
-                int idx = i;
-                bool active = _settings.EqPreset == EqOfficial.Names[i];
-
-                var b = new Border();
-                b.CornerRadius = new CornerRadius(8);
-                b.Padding = new Thickness(8, 7, 8, 7);
-                b.Margin = new Thickness(0, 0, 6, 6);
-                b.Cursor = bt ? Cursors.Arrow : Cursors.Hand;
-                b.Background = new SolidColorBrush(active ? CAccentSoft : Color.FromRgb(0xF7, 0xF8, 0xFA));
-                b.BorderThickness = new Thickness(1);
-                b.BorderBrush = new SolidColorBrush(active ? Color.FromRgb(0xE8, 0xC3, 0xBE) : Color.FromRgb(0xED, 0xEF, 0xF2));
-
-                var t = new TextBlock();
-                t.Text = EqOfficial.Names[i];
-                t.FontSize = 11.5;
-                t.TextTrimming = TextTrimming.CharacterEllipsis;
-                t.TextAlignment = TextAlignment.Center;
-                t.Foreground = new SolidColorBrush(active ? CAccent : CFg);
-                if (active) t.FontWeight = FontWeights.SemiBold;
-                b.Child = t;
-
-                b.MouseLeftButtonUp += delegate
-                {
-                    if (bt) return;
-                    ApplyEqPreset(idx);
-                };
-                if (bt) b.Opacity = 0.45;
-                host.Children.Add(b);
-            }
+            BuildOvTiles(host, bt);
         }
 
         private void ApplyApo()
@@ -1138,36 +1294,44 @@ namespace ZhubHub
 
             if (!present)
             {
-                _pillApo.Background = new SolidColorBrush(Color.FromRgb(0xF2, 0xF3, 0xF5));
+                _pillApo.Background = new SolidColorBrush(CChip);
                 _dotApo.Fill = new SolidColorBrush(Color.FromRgb(0xC4, 0xC8, 0xCC));
-                _txtApo.Text = "等待设备连接";
-                _txtApo.Foreground = new SolidColorBrush(CMuted);
+                SetApoIcon(Color.FromRgb(0xC4, 0xC8, 0xCC), "等待设备连接", CMuted);
                 return;
             }
 
             if (IsBluetooth())
             {
                 // 蓝牙链路走系统 A2DP，C-Media 的电脑端音效/均衡器接不上去
-                _pillApo.Background = new SolidColorBrush(Color.FromRgb(0xF2, 0xF3, 0xF5));
+                _pillApo.Background = new SolidColorBrush(CChip);
                 _dotApo.Fill = new SolidColorBrush(Color.FromRgb(0xC4, 0xC8, 0xCC));
-                _txtApo.Text = "蓝牙模式 · 音效不可用";
-                _txtApo.Foreground = new SolidColorBrush(CMuted);
+                SetApoIcon(Color.FromRgb(0xC4, 0xC8, 0xCC), "蓝牙模式 · 音效不可用", CMuted);
                 return;
             }
 
             if (bound)
             {
-                _pillApo.Background = new SolidColorBrush(Color.FromRgb(0xEA, 0xF2, 0xED));
+                _pillApo.Background = new SolidColorBrush(Color.FromRgb(0xE6, 0xF5, 0xEE));
                 _dotApo.Fill = new SolidColorBrush(CGreen);
-                _txtApo.Text = "音效已生效";
-                _txtApo.Foreground = new SolidColorBrush(CGreen);
+                SetApoIcon(CGreen, "音效已生效", CGreen);
                 return;
             }
 
             _pillApo.Background = new SolidColorBrush(Color.FromRgb(0xFD, 0xF1, 0xE3));
             _dotApo.Fill = new SolidColorBrush(Color.FromRgb(0xC9, 0x8A, 0x16));
-            _txtApo.Text = installed ? "音效未生效" : "音效未安装";
-            _txtApo.Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0x6A, 0x10));
+            SetApoIcon(Color.FromRgb(0xC9, 0x8A, 0x16), installed ? "音效未生效" : "音效未安装", Color.FromRgb(0x9A, 0x6A, 0x10));
+        }
+
+        // 顶栏状态胶囊：勾选图标 + 文案一起变色（未生效时换成感叹号）
+        private void SetApoIcon(Color iconColor, string text, Color textColor)
+        {
+            if (_icoApo != null)
+            {
+                _icoApo.Foreground = new SolidColorBrush(iconColor);
+                _icoApo.Text = (text == "音效已生效") ? "\uE73E" : "\uE7BA";
+            }
+            _txtApo.Text = text;
+            _txtApo.Foreground = new SolidColorBrush(textColor);
         }
 
         private static string ShortId(string id)
@@ -1212,10 +1376,16 @@ namespace ZhubHub
         {
             _switchMute.Background = _mute
                 ? new SolidColorBrush(CAccent)
-                : new SolidColorBrush(Color.FromRgb(0xDD, 0xE0, 0xE3));
+                : new SolidColorBrush(Color.FromRgb(0xD9, 0xDD, 0xE2));
             _switchMuteThumb.HorizontalAlignment = _mute ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             _switchMuteThumb.Margin = _mute ? new Thickness(0, 0, 2, 0) : new Thickness(2, 0, 0, 0);
-            _txtMuteSub.Text = _mute ? "已静音" : "当前未静音";
+            _txtMuteSub.Text = _mute ? "已静音" : "未静音";
+            if (_icoMute != null)
+            {
+                _icoMute.Text = _mute ? "\uE74F" : "\uE767";
+                _icoMute.Foreground = new SolidColorBrush(_mute ? CAccent : CMuted);
+            }
+            if (_txtMuteSub != null) _txtMuteSub.Foreground = new SolidColorBrush(_mute ? CAccent : CMuted);
         }
 
         private void SetDefaultDevice()
@@ -1247,12 +1417,19 @@ namespace ZhubHub
 
         private void SelectNav(int index)
         {
+            if (index < 0 || index >= PageTitles.Length) return;
             for (int i = 0; i < 5; i++)
             {
                 bool active = i == index;
-                _nav[i].Background = active ? new SolidColorBrush(CAccentSoft) : Brushes.Transparent;
-                _navText[i].Foreground = active ? new SolidColorBrush(CAccent) : new SolidColorBrush(CMuted);
-                _navIcon[i].Foreground = _navText[i].Foreground;
+                _nav[i].Background = Brushes.Transparent;
+                if (_navTint[i] != null)
+                {
+                    // 选中：朱红实心图标块 + 白色图标；未选中：白底图标块 + 灰图标
+                    _navTint[i].Background = new SolidColorBrush(active ? CAccent : Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF));
+                    _navTint[i].BorderBrush = new SolidColorBrush(active ? CAccent : CLine);
+                }
+                _navText[i].Foreground = new SolidColorBrush(active ? CAccent : CMuted);
+                _navIcon[i].Foreground = active ? Brushes.White : new SolidColorBrush(CMuted);
                 _navText[i].FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
             }
 
@@ -1263,12 +1440,15 @@ namespace ZhubHub
             {
                 _pageOverlay.Visibility = Visibility.Collapsed;
                 _pageHost.Content = null;
+                if (_overviewScroll != null) _overviewScroll.Visibility = Visibility.Visible;
                 bool present = _device != null && _device.Present;
                 _txtHeaderSub.Text = present ? _device.Name + " · " + LinkText() + " 连接" : "未检测到竹林鸟设备";
                 if (_win.IsVisible) StartWave();
                 return;
             }
 
+            // 概览内容必须收起来，否则会从半透明的页面底下透出来
+            if (_overviewScroll != null) _overviewScroll.Visibility = Visibility.Collapsed;
             StopWave();
             LoadPage(index);
         }
@@ -1290,7 +1470,7 @@ namespace ZhubHub
                     switch (index)
                     {
                         case 1: WireFx(page); break;
-                        case 2: WireEq(page); break;
+                        case 2: WireEq(page); WireGameLink(page); break;
                         case 3: WireMic(page); break;
                         case 4: WireDevice(page); WireSettings(page); break;
 
@@ -1315,7 +1495,7 @@ namespace ZhubHub
             card.Background = Brushes.White;
             card.CornerRadius = new CornerRadius(14);
             card.BorderThickness = new Thickness(1);
-            card.BorderBrush = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEB));
+            card.BorderBrush = new SolidColorBrush(CLine);
             card.Padding = new Thickness(26, 24, 26, 24);
             card.VerticalAlignment = VerticalAlignment.Top;
 
@@ -1376,7 +1556,7 @@ namespace ZhubHub
                     "蓝牙音频走系统 A2DP，电脑端的 C-Media 音效没法作用到耳机上。\n接回 2.4G 接收器时会自动恢复，原来的音效设置不会丢。");
                 return;
             }
-            var list = page.FindName("fxList") as StackPanel;
+            var list = page.FindName("fxList") as System.Windows.Controls.Primitives.UniformGrid;
             var banner = page.FindName("fxBanner") as Border;
             var bannerTitle = page.FindName("fxBannerTitle") as TextBlock;
             var bannerText = page.FindName("fxBannerText") as TextBlock;
@@ -1433,7 +1613,7 @@ namespace ZhubHub
         }
 
         // 音效页/麦克风页列表原地刷新：重建行内容但保持滚动位置，避免整页重载把页面弹回顶部
-        private StackPanel _fxListHost;
+        private System.Windows.Controls.Primitives.UniformGrid _fxListHost;
         private TextBlock _fxCountText;
         private FrameworkElement _fxPageRoot;
         private int _fxPageIndex = 1;
@@ -1485,23 +1665,42 @@ namespace ZhubHub
         private Border BuildFxRow(FxEffect fx, bool bound, int pageIndex)
         {
             var row = new Border();
-            row.Background = Brushes.White;
-            row.CornerRadius = new CornerRadius(12);
+            row.Background = new SolidColorBrush(fx.Enabled ? CAccentSoft : CChip);
+            row.CornerRadius = new CornerRadius(14);
             row.BorderThickness = new Thickness(1);
-            row.BorderBrush = new SolidColorBrush(fx.Enabled ? Color.FromRgb(0xD9, 0xB1, 0xAC) : Color.FromRgb(0xE1, 0xE4, 0xE8));
-            row.Padding = new Thickness(15, 12, 15, 14);
-            row.Margin = new Thickness(0, 0, 0, 10);
+            row.BorderBrush = new SolidColorBrush(fx.Enabled ? Color.FromRgb(0xF3, 0xC9, 0xC4) : CLine);
+            row.Padding = new Thickness(16, 13, 16, 15);
+            row.Margin = new Thickness(0, 0, 10, 10);
 
             var root = new StackPanel();
 
             var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+            // 图标块：白色小方块 + 线稿图标，开启时描边跟着变朱红
+            var tile = new Border();
+            tile.Width = 38;
+            tile.Height = 38;
+            tile.CornerRadius = new CornerRadius(12);
+            tile.Background = Brushes.White;
+            tile.BorderThickness = new Thickness(1);
+            tile.BorderBrush = new SolidColorBrush(fx.Enabled ? Color.FromRgb(0xF3, 0xC9, 0xC4) : CLine);
+            tile.VerticalAlignment = VerticalAlignment.Center;
+            tile.Margin = new Thickness(0, 0, 12, 0);
+            FrameworkElement ic = Icon(FxIconKey(fx.Id), 21, fx.Enabled ? CAccent : CMuted);
+            ic.HorizontalAlignment = HorizontalAlignment.Center;
+            ic.VerticalAlignment = VerticalAlignment.Center;
+            tile.Child = ic;
+            Grid.SetColumn(tile, 0);
+            head.Children.Add(tile);
+
             var texts = new StackPanel();
+            texts.VerticalAlignment = VerticalAlignment.Center;
             var name = new TextBlock();
             name.Text = fx.Name;
-            name.FontSize = 13;
+            name.FontSize = 13.5;
             name.Foreground = new SolidColorBrush(fx.Enabled ? CFg : CMuted);
             var desc = new TextBlock();
             desc.Text = fx.Desc;
@@ -1510,7 +1709,7 @@ namespace ZhubHub
             desc.Margin = new Thickness(0, 3, 0, 0);
             texts.Children.Add(name);
             texts.Children.Add(desc);
-            Grid.SetColumn(texts, 0);
+            Grid.SetColumn(texts, 1);
             head.Children.Add(texts);
 
             Border toggle = Switch(fx.Enabled);
@@ -1522,7 +1721,7 @@ namespace ZhubHub
                 if (!ok) fx.Enabled = !fx.Enabled;
                 RefreshFxRows();
             };
-            Grid.SetColumn(toggle, 1);
+            Grid.SetColumn(toggle, 2);
             head.Children.Add(toggle);
             root.Children.Add(head);
 
@@ -1601,25 +1800,25 @@ namespace ZhubHub
             Grid.SetColumn(canvas, 1);
 
             var track = new Border();
-            track.Height = 4;
-            track.CornerRadius = new CornerRadius(2);
-            track.Background = new SolidColorBrush(Color.FromRgb(0xE2, 0xE5, 0xE8));
-            Canvas.SetTop(track, 7);
+            track.Height = 6;
+            track.CornerRadius = new CornerRadius(3);
+            track.Background = new SolidColorBrush(Color.FromRgb(0xE7, 0xEA, 0xEF));
+            Canvas.SetTop(track, 6);
 
             var fill = new Border();
-            fill.Height = 4;
-            fill.CornerRadius = new CornerRadius(2);
+            fill.Height = 6;
+            fill.CornerRadius = new CornerRadius(3);
             fill.Background = new SolidColorBrush(CAccent);
-            Canvas.SetTop(fill, 7);
+            Canvas.SetTop(fill, 6);
 
             var thumb = new Border();
-            thumb.Width = 12;
-            thumb.Height = 12;
-            thumb.CornerRadius = new CornerRadius(6);
+            thumb.Width = 16;
+            thumb.Height = 16;
+            thumb.CornerRadius = new CornerRadius(8);
             thumb.Background = Brushes.White;
             thumb.BorderBrush = new SolidColorBrush(CAccent);
-            thumb.BorderThickness = new Thickness(1.5);
-            Canvas.SetTop(thumb, 3);
+            thumb.BorderThickness = new Thickness(2);
+            Canvas.SetTop(thumb, 1);
 
             canvas.Children.Add(track);
             canvas.Children.Add(fill);
@@ -1627,7 +1826,8 @@ namespace ZhubHub
 
             var valueText = new TextBlock();
             valueText.Text = p.Value + p.Unit;
-            valueText.FontSize = 11.5;
+            valueText.FontSize = 12;
+            valueText.FontWeight = FontWeights.SemiBold;
             valueText.Foreground = new SolidColorBrush(CFg);
             valueText.HorizontalAlignment = HorizontalAlignment.Right;
             valueText.VerticalAlignment = VerticalAlignment.Center;
@@ -1639,11 +1839,11 @@ namespace ZhubHub
             {
                 double w = canvas.ActualWidth;
                 if (w <= 2) return;
-                travel = Math.Max(1, w - 16);
+                travel = Math.Max(1, w - 20);
                 double pct = (p.Value - p.Min) / (double)Math.Max(1, p.Max - p.Min);
                 double left = 2 + travel * pct;
                 track.Width = w;
-                fill.Width = Math.Max(0, left + 6);
+                fill.Width = Math.Max(0, left + 8);
                 Canvas.SetLeft(thumb, left);
                 valueText.Text = p.Value + p.Unit;
             };
@@ -1652,7 +1852,7 @@ namespace ZhubHub
             bool dragging = false;
             Action<double> apply = delegate(double x)
             {
-                double v = p.Min + (x - 2 - 6) / travel * (p.Max - p.Min);
+                double v = p.Min + (x - 2 - 8) / travel * (p.Max - p.Min);
                 int iv = (int)Math.Round(v);
                 if (iv < p.Min) iv = p.Min;
                 if (iv > p.Max) iv = p.Max;
@@ -1717,59 +1917,27 @@ namespace ZhubHub
             return true;
         }
 
-        // 驱动的 APO 只在音频流创建时读参数，改完得让正在播放的程序重建一次流。
+        // 音效参数通过原版 SDK 下发，写完即生效，不需要重启音频服务或播放器。
+        // 依据：原版 XearONE 点击开关时唯一做的事就是 CmSetProperty(端点UID, 属性名, 值)，
+        // 实测 audiodg 进程与 Audiosrv 服务都没有重启。这里只做一次回读和界面刷新。
         private DispatcherTimer _fxRefreshTimer;
-        private bool _fxRefreshing;
 
         private void QueueFxRefresh()
         {
-            if (!FxStore.IsElevated())
-            {
-                if (_eqState != null) _eqState.Text = "已应用 · 重启播放器后生效（管理员运行可自动刷新）";
-                return;
-            }
             if (_fxRefreshTimer == null)
             {
                 _fxRefreshTimer = new DispatcherTimer();
-                _fxRefreshTimer.Interval = TimeSpan.FromMilliseconds(450);
-                _fxRefreshTimer.Tick += delegate { _fxRefreshTimer.Stop(); StartFxRefresh(); };
+                _fxRefreshTimer.Interval = TimeSpan.FromMilliseconds(180);
+                _fxRefreshTimer.Tick += delegate { _fxRefreshTimer.Stop(); ApplyFxRefresh(); };
             }
             _fxRefreshTimer.Stop();
             _fxRefreshTimer.Start();
         }
 
-        private void StartFxRefresh()
+        private void ApplyFxRefresh()
         {
-            if (_fxRefreshing) return;
-            _fxRefreshing = true;
-            if (_eqState != null) _eqState.Text = "正在应用音效…（声音短暂中断约半秒）";
-            var t = new Thread(new ThreadStart(delegate
-            {
-                string info = null;
-                bool ok = false;
-                try { ok = FxStore.RestartEndpointDevice(out info); }
-                catch { }
-                _win.Dispatcher.BeginInvoke(new Action(delegate
-                {
-                    _fxRefreshing = false;
-                    // 音频服务已被重启，旧的端点 COM 指针失效，必须重新挂接，否则随后调音量/静音会崩
-                    if (_audio != null) { try { _audio.Invalidate(); } catch { } }
-                    _audio = null;
-                    try { ReloadAudio(); } catch { }
-                    ReloadFx();
-                    if (ok)
-                    {
-                        if (_eqState != null) _eqState.Text = "已应用，音效已生效";
-                        RefreshOverviewEqSub();
-                    }
-                    else if (_eqState != null && info != null && info != "需要管理员权限")
-                    {
-                        _eqState.Text = "已保存 · 刷新音频失败：" + info;
-                    }
-                }));
-            }));
-            t.IsBackground = true;
-            t.Start();
+            try { ReloadFx(); } catch { }
+            try { RefreshOverviewEqSub(); } catch { }
         }
 
         // ================= 均衡器页 =================
@@ -1863,6 +2031,7 @@ namespace ZhubHub
         {
             host.Children.Clear();
             _eqPresetChips.Clear();
+            _eqPresetIcons.Clear();
 
             var grid = new System.Windows.Controls.Primitives.UniformGrid();
             grid.Columns = 2;
@@ -1874,13 +2043,26 @@ namespace ZhubHub
                 for (int k = 0; k < g.Length; k++) { if (g[k] > hi) hi = g[k]; if (g[k] < lo) lo = g[k]; }
 
                 var b = new Border();
-                b.CornerRadius = new CornerRadius(9);
+                b.CornerRadius = new CornerRadius(12);
                 b.Padding = new Thickness(10, 9, 10, 9);
-                b.Margin = new Thickness(0, 0, 6, 6);
+                b.Margin = new Thickness(0, 0, 8, 8);
+                b.BorderThickness = new Thickness(1);
                 b.Cursor = Cursors.Hand;
                 b.Tag = i;
 
+                var rowG = new Grid();
+                rowG.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                rowG.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                FrameworkElement ic = Icon(i < EqIconKeys.Length ? EqIconKeys[i] : null, 24, CMuted);
+                ic.VerticalAlignment = VerticalAlignment.Center;
+                ic.Margin = new Thickness(0, 0, 9, 0);
+                Grid.SetColumn(ic, 0);
+                rowG.Children.Add(ic);
+                _eqPresetIcons.Add(ic);
+
                 var sp = new StackPanel();
+                sp.VerticalAlignment = VerticalAlignment.Center;
                 var t = new TextBlock();
                 t.Text = EqOfficial.Names[i];
                 t.FontSize = 12;
@@ -1891,7 +2073,9 @@ namespace ZhubHub
                 sub.Margin = new Thickness(0, 3, 0, 0);
                 sp.Children.Add(t);
                 sp.Children.Add(sub);
-                b.Child = sp;
+                Grid.SetColumn(sp, 1);
+                rowG.Children.Add(sp);
+                b.Child = rowG;
 
                 b.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e)
                 {
@@ -1913,18 +2097,28 @@ namespace ZhubHub
             {
                 Border b = _eqPresetChips[i];
                 bool active = i == _eqActive;
-                b.Background = new SolidColorBrush(active ? CAccentSoft : Color.FromRgb(0xF7, 0xF8, 0xFA));
-                var sp = b.Child as StackPanel;
+                b.Background = new SolidColorBrush(active ? CAccent : Color.FromRgb(0xF7, 0xF9, 0xFC));
+                b.BorderBrush = new SolidColorBrush(active ? CAccent : CLine);
+
+                if (i < _eqPresetIcons.Count)
+                {
+                    var ic = _eqPresetIcons[i] as Border;
+                    if (ic != null) ic.Background = new SolidColorBrush(active ? Colors.White : CMuted);
+                }
+
+                var rowG = b.Child as Grid;
+                if (rowG == null || rowG.Children.Count < 2) continue;
+                var sp = rowG.Children[1] as StackPanel;
                 if (sp == null || sp.Children.Count < 2) continue;
                 var t = sp.Children[0] as TextBlock;
                 var sub = sp.Children[1] as TextBlock;
                 if (t != null)
                 {
-                    t.Foreground = new SolidColorBrush(active ? CAccent : CFg);
+                    t.Foreground = new SolidColorBrush(active ? Colors.White : CFg);
                     t.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
                 }
                 if (sub != null)
-                    sub.Foreground = new SolidColorBrush(active ? Color.FromRgb(0xB0, 0x60, 0x5A) : CFaint);
+                    sub.Foreground = new SolidColorBrush(active ? Color.FromRgb(0xFB, 0xD9, 0xD5) : CFaint);
             }
 
             RefreshEqCustomStyles();
@@ -2033,7 +2227,7 @@ namespace ZhubHub
             return t;
         }
 
-        private static readonly Color CCustom = Color.FromRgb(0xC3, 0x3B, 0x2E);
+        private static readonly Color CCustom = Color.FromRgb(0xD8, 0x3A, 0x2E);
 
         private void RefreshEqCustomStyles()
         {
@@ -2043,7 +2237,7 @@ namespace ZhubHub
                 Border row = el as Border;
                 if (row == null) continue;
                 bool active = _eqActive == -2 && _settings.EqPreset == (string)row.Tag;
-                row.Background = new SolidColorBrush(active ? CAccentSoft : Color.FromRgb(0xF7, 0xF8, 0xFA));
+                row.Background = new SolidColorBrush(active ? CAccentSoft : CChip);
                 var g = row.Child as Grid;
                 if (g == null || g.Children.Count == 0) continue;
                 var t = g.Children[0] as TextBlock;
@@ -2056,6 +2250,8 @@ namespace ZhubHub
         }
         private void ApplyEqCurve(double[] gains, string label)
         {
+            // 联动期间用户手动换曲线 = 用户接管，取消本次自动恢复
+            if (_gameActiveExe != null && !_gameApplying) _gameUserOverride = true;
             _gains = gains;
             _settings.SetEq(_gains);
             _settings.Save();
@@ -2106,9 +2302,13 @@ namespace ZhubHub
         }
 
         // 均衡器总开关：写驱动 pid 0，界面同步状态
-        private void ToggleEqOn()
+        private void ToggleEqOn() { SetEqOn(!_eqOn); }
+
+        private void SetEqOn(bool on)
         {
-            _eqOn = !_eqOn;
+            // 联动期间用户手动动开关 = 用户接管，取消本次自动恢复
+            if (_gameActiveExe != null && !_gameApplying) _gameUserOverride = true;
+            _eqOn = on;
             _settings.EqOn = _eqOn;
             _settings.Save();
 
@@ -2125,20 +2325,41 @@ namespace ZhubHub
             }
         }
 
+        // 仅供 --clicktest eqon 自检用：读界面状态与驱动里的真实开关
+        internal bool DebugEqOnState() { return _eqOn; }
+        internal bool DebugDriverEqOn()
+        {
+            try { return _fx != null && _fx.Bound && _fx.ReadEqOn(); }
+            catch { return false; }
+        }
+
         private void UpdateEqOnUi()
         {
-            if (_eqOnSwitch == null) return;
-            _eqOnSwitch.Background = new SolidColorBrush(_eqOn ? CAccent : Color.FromRgb(0xC7, 0xCD, 0xD3));
-            if (_eqOnDot != null)
+            if (_eqOnSwitch != null)
             {
-                _eqOnDot.Fill = Brushes.White;
-                _eqOnDot.HorizontalAlignment = _eqOn ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+                _eqOnSwitch.Background = new SolidColorBrush(_eqOn ? CAccent : Color.FromRgb(0xC7, 0xCD, 0xD3));
+                if (_eqOnDot != null)
+                {
+                    _eqOnDot.Fill = Brushes.White;
+                    _eqOnDot.HorizontalAlignment = _eqOn ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+                }
+                if (_eqOnText != null)
+                {
+                    _eqOnText.Text = _eqOn ? "均衡器已开启" : "均衡器已关闭";
+                    _eqOnText.Foreground = new SolidColorBrush(_eqOn ? CAccent : Color.FromRgb(0x6B, 0x73, 0x7A));
+                }
             }
-            if (_eqOnText != null)
+            if (_ovEqOnSwitch != null)
             {
-                _eqOnText.Text = _eqOn ? "均衡器已开启" : "均衡器已关闭";
-                _eqOnText.Foreground = new SolidColorBrush(_eqOn ? CAccent : Color.FromRgb(0x6B, 0x73, 0x7A));
+                _ovEqOnSwitch.Background = new SolidColorBrush(_eqOn ? CAccent : Color.FromRgb(0xC7, 0xCD, 0xD3));
+                if (_ovEqOnThumb != null)
+                {
+                    _ovEqOnThumb.HorizontalAlignment = _eqOn ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+                    _ovEqOnThumb.Margin = _eqOn ? new Thickness(0, 0, 2, 0) : new Thickness(2, 0, 0, 0);
+                }
             }
+            FrameworkElement ovQuick = Find<FrameworkElement>("eqQuick");
+            if (ovQuick != null) ovQuick.Opacity = _eqOn ? 1 : 0.45;
             if (_eqBands != null) _eqBands.Opacity = _eqOn ? 1 : 0.42;
             if (_eqFreqs != null) _eqFreqs.Opacity = _eqOn ? 1 : 0.42;
         }
@@ -2214,7 +2435,7 @@ namespace ZhubHub
                 var fill = new Border();
                 fill.Width = 4;
                 fill.CornerRadius = new CornerRadius(2);
-                fill.Background = new SolidColorBrush(Color.FromArgb(210, 0xC3, 0x3B, 0x2E));
+                fill.Background = new SolidColorBrush(Color.FromArgb(210, 0xD8, 0x3A, 0x2E));
                 fill.IsHitTestVisible = false;
                 track.Children.Add(fill);
                 _eqFillBars.Add(fill);
@@ -2239,7 +2460,7 @@ namespace ZhubHub
                     f.FontSize = 9.5;
                     f.TextTrimming = TextTrimming.CharacterEllipsis;
                     f.TextAlignment = TextAlignment.Center;
-                    f.Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0x91, 0x99));
+                    f.Foreground = new SolidColorBrush(Color.FromRgb(0x8E, 0x95, 0x9D));
                     _eqFreqs.Children.Add(f);
                 }
             }
@@ -2364,6 +2585,7 @@ namespace ZhubHub
             g = Math.Round(g);
             if (Math.Abs(_gains[idx] - g) < 0.01) return;
             _gains[idx] = g;
+            if (_gameActiveExe != null && !_gameApplying) _gameUserOverride = true;
 
             _eqActive = -1;
             _settings.EqPreset = "自定义曲线";
@@ -2392,8 +2614,7 @@ namespace ZhubHub
             var muteText = page.FindName("micMuteText") as TextBlock;
             var fxText = page.FindName("micFxText") as TextBlock;
             var fxCount = page.FindName("micFxCount") as TextBlock;
-            var fxList = page.FindName("micFxList") as StackPanel;
-            var btnFix = page.FindName("btnMicFix") as Border;
+            var fxList = page.FindName("micFxList") as System.Windows.Controls.Primitives.UniformGrid;
 
             bool btMic = IsBluetooth();
             if (_mic != null) { _mic.Dispose(); _mic = null; }
@@ -2438,13 +2659,23 @@ namespace ZhubHub
                 if (muteSwitch != null)
                     muteSwitch.Background = muted
                         ? new SolidColorBrush(CAccent)
-                        : new SolidColorBrush(Color.FromRgb(0xDD, 0xE0, 0xE3));
+                        : new SolidColorBrush(Color.FromRgb(0xD9, 0xDD, 0xE2));
                 if (muteThumb != null)
                 {
                     muteThumb.HorizontalAlignment = muted ? HorizontalAlignment.Right : HorizontalAlignment.Left;
                     muteThumb.Margin = muted ? new Thickness(0, 0, 2, 0) : new Thickness(2, 0, 0, 0);
                 }
-                if (muteText != null) muteText.Text = muted ? "已静音" : "当前未静音";
+                if (muteText != null)
+                {
+                    muteText.Text = muted ? "已静音" : "未静音";
+                    muteText.Foreground = new SolidColorBrush(muted ? CAccent : CMuted);
+                }
+                var icoState = page.FindName("icoMicState") as TextBlock;
+                if (icoState != null)
+                {
+                    icoState.Text = muted ? "\uE74F" : "\uE720";
+                    icoState.Foreground = new SolidColorBrush(muted ? CAccent : CMuted);
+                }
             };
 
             draw();
@@ -2484,10 +2715,6 @@ namespace ZhubHub
                 };
             }
 
-            if (btnFix != null)
-            {
-                if (IsBluetooth()) btnFix.Visibility = Visibility.Collapsed;
-            }
             if (btMic && fxCount != null)
             {
                 // 蓝牙下这组开关作用不到 HFP 通道，整卡置灰，避免点了没反应
@@ -2504,7 +2731,7 @@ namespace ZhubHub
                     ? "蓝牙模式下麦克风走 HFP 免提通道，这里的降噪/音效开关不生效；音量与静音仍可正常调节。"
                     : (bound
                         ? "录音端点的音效通道已绑定，下面的开关直接作用在麦克风上。"
-                        : "录音端点未绑定音效通道，下面的开关暂时不会生效，可先点「修复音效通道」。");
+                        : "录音端点未绑定音效通道，下面的开关暂时不会生效，可先点顶栏的「修复音效」。");
 
             if (fxCount != null)
             {
@@ -2522,8 +2749,6 @@ namespace ZhubHub
                 fxList.Children.Clear();
                 foreach (FxEffect fx in _micEffects) fxList.Children.Add(BuildFxRow(fx, bound, 3));
             }
-
-            if (btnFix != null) btnFix.MouseLeftButtonUp += delegate { RunRepair(); };
         }
 
 
@@ -2556,7 +2781,7 @@ namespace ZhubHub
                 badgeText.Text = !present ? "未连接" : (bt ? "蓝牙" : "2.4G");
             if (badge != null)
             {
-                badge.Background = new SolidColorBrush(present ? Color.FromRgb(0xEA, 0xF2, 0xED) : Color.FromRgb(0xF2, 0xF3, 0xF5));
+                badge.Background = new SolidColorBrush(present ? Color.FromRgb(0xE6, 0xF5, 0xEE) : CChip);
                 badgeText.Foreground = new SolidColorBrush(present ? CGreen : CMuted);
             }
 
@@ -2595,7 +2820,7 @@ namespace ZhubHub
             bool on = AppSettings.IsAutostartEnabled();
             Action draw = delegate
             {
-                sw.Background = on ? new SolidColorBrush(CAccent) : new SolidColorBrush(Color.FromRgb(0xDD, 0xE0, 0xE3));
+                sw.Background = on ? new SolidColorBrush(CAccent) : new SolidColorBrush(Color.FromRgb(0xD9, 0xDD, 0xE2));
                 thumb.HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left;
                 thumb.Margin = on ? new Thickness(0, 0, 2, 0) : new Thickness(2, 0, 0, 0);
             };
@@ -2609,6 +2834,28 @@ namespace ZhubHub
                 _settings.Save();
                 draw();
             };
+
+            // 关闭按钮行为：每次询问 / 收进托盘 / 退出应用，点一下即生效
+            var segAsk = page.FindName("segCloseAsk") as Border;
+            var segTray = page.FindName("segCloseTray") as Border;
+            var segExit = page.FindName("segCloseExit") as Border;
+            var tAsk = page.FindName("segCloseAskText") as TextBlock;
+            var tTray = page.FindName("segCloseTrayText") as TextBlock;
+            var tExit = page.FindName("segCloseExitText") as TextBlock;
+            if (segAsk != null && segTray != null && segExit != null)
+            {
+                Action drawClose = delegate
+                {
+                    string a = _settings.CloseAction;
+                    SetSeg(segAsk, tAsk, a != "tray" && a != "exit");
+                    SetSeg(segTray, tTray, a == "tray");
+                    SetSeg(segExit, tExit, a == "exit");
+                };
+                segAsk.MouseLeftButtonUp += delegate { _settings.CloseAction = "ask"; _settings.Save(); drawClose(); };
+                segTray.MouseLeftButtonUp += delegate { _settings.CloseAction = "tray"; _settings.Save(); drawClose(); };
+                segExit.MouseLeftButtonUp += delegate { _settings.CloseAction = "exit"; _settings.Save(); drawClose(); };
+                drawClose();
+            }
 
             var check = page.FindName("btnCheckUpdate") as Border;
             if (check != null)
@@ -2642,135 +2889,592 @@ namespace ZhubHub
         }
 
         // ================= 设置页 · 下载镜像 =================
+        // 每次启动测一遍节点速度：自动模式下载时直接用这次的结果，不再每次下载都重测
+        private void StartLaunchProbe()
+        {
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { AppUpdate.ProbeNodes(null); }
+                catch { }
+                try
+                {
+                    _win.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        try { SaveMirrorStats(); } catch { }
+                        try { RefreshMirrorCard(); } catch { }
+                    }));
+                }
+                catch { }
+            });
+        }
+
+        // ================= 设置页 · 下载节点（紧凑卡片 + 弹出面板） =================
+        private Border _mirrorCard, _mirrorCardBtn;
+        private TextBlock _mirrorCardModeText, _mirrorCardSub, _mirrorCardBtnText, _mirrorCardBtnArrow;
+        private bool _previewNoSave;
+        private bool _nodePanelNonModal;
+
+        // 设置页只留一张紧凑卡片：模式胶囊 + 一行摘要 + 「更改」，点开面板再改
         private void WireMirror(FrameworkElement page)
         {
-            var chipAuto = page.FindName("mirrorModeAuto") as Border;
-            var chipManual = page.FindName("mirrorModeManual") as Border;
-            var chipCustom = page.FindName("mirrorModeCustom") as Border;
-            var tAuto = page.FindName("mirrorModeAutoText") as TextBlock;
-            var tManual = page.FindName("mirrorModeManualText") as TextBlock;
-            var tCustom = page.FindName("mirrorModeCustomText") as TextBlock;
-            var manualPanel = page.FindName("mirrorManualPanel") as StackPanel;
-            var customPanel = page.FindName("mirrorCustomPanel") as StackPanel;
-            var combo = page.FindName("mirrorCombo") as ComboBox;
-            var customBox = page.FindName("mirrorCustomBox") as TextBox;
+            _mirrorCard = page.FindName("mirrorCard") as Border;
+            _mirrorCardModeText = page.FindName("mirrorCardModeText") as TextBlock;
+            _mirrorCardSub = page.FindName("mirrorCardSub") as TextBlock;
+            _mirrorCardBtn = page.FindName("mirrorCardBtn") as Border;
+            _mirrorCardBtnText = page.FindName("mirrorCardBtnText") as TextBlock;
+            _mirrorCardBtnArrow = page.FindName("mirrorCardBtnArrow") as TextBlock;
+            if (_mirrorCard == null) return;
+
+            _mirrorCard.MouseLeftButtonUp += delegate { OpenNodePanel(null); };
+            _mirrorCard.MouseEnter += delegate { SetMirrorCardHover(true); };
+            _mirrorCard.MouseLeave += delegate { SetMirrorCardHover(false); };
+            RefreshMirrorCard();
+        }
+
+        private void SetMirrorCardHover(bool on)
+        {
+            if (_mirrorCardBtn != null)
+            {
+                _mirrorCardBtn.Background = new SolidColorBrush(on ? CAccentSoft : Color.FromRgb(0xF7, 0xF9, 0xFC));
+                _mirrorCardBtn.BorderBrush = new SolidColorBrush(on ? Color.FromRgb(0xF0, 0xB9, 0xB3) : CLine);
+            }
+            if (_mirrorCardBtnText != null) _mirrorCardBtnText.Foreground = new SolidColorBrush(on ? CAccent : CFg);
+            if (_mirrorCardBtnArrow != null) _mirrorCardBtnArrow.Foreground = new SolidColorBrush(on ? CAccent : CFaint);
+        }
+
+        // 紧凑卡片上的一行摘要：模式 + 当前节点 + 上次速度
+        private void RefreshMirrorCard()
+        {
+            if (_mirrorCardModeText == null || _mirrorCardSub == null) return;
+            string mode = _settings.MirrorMode;
+            string manual = _settings.MirrorManual;
+            bool fallback = _settings.MirrorFallback;
+
+            string pill;
+            string sub;
+            if (mode == "manual")
+            {
+                pill = "手动";
+                string p = (manual == "direct" || manual.Length == 0) ? "" : manual;
+                AppUpdate.NodeStat s = AppUpdate.StatOf(p);
+                sub = "优先用 " + AppUpdate.NodeLabel(p) + (fallback ? " · 失败自动回退" : " · 已锁定");
+                if (s.Kbps > 0) sub += " · " + FmtSpeed(s.Kbps);
+            }
+            else
+            {
+                pill = "默认";
+                sub = "优先 Gitee 官方 · 失败回退 GitHub 直连";
+                AppUpdate.NodeStat gs = AppUpdate.StatOf(AppUpdate.GiteeNode);
+                if (gs.Kbps > 0) sub += " · " + FmtSpeed(gs.Kbps);
+            }
+            _mirrorCardModeText.Text = pill;
+            _mirrorCardSub.Text = sub;
+        }
+
+        // 弹出面板：模式 / 节点 / 回退开关 / 自定义验证 / 测速都在这里
+        private void OpenNodePanel(string previewShot)
+        {
+            FrameworkElement panel = null;
+            try
+            {
+                Assembly asm = Assembly.GetExecutingAssembly();
+                using (Stream s = asm.GetManifestResourceStream("pages.NodePanel.xaml"))
+                {
+                    if (s == null) { MessageBox.Show("缺少页面资源：pages.NodePanel.xaml"); return; }
+                    panel = (FrameworkElement)XamlReader.Load(s);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("下载节点面板打开失败：" + ex.Message);
+                return;
+            }
+
+            var dlg = new Window();
+            dlg.Title = "下载节点";
+            dlg.Width = 660; dlg.Height = 680;
+            dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            dlg.Owner = _win;
+            dlg.ResizeMode = ResizeMode.NoResize;
+            dlg.WindowStyle = WindowStyle.None;
+            dlg.AllowsTransparency = true;
+            dlg.Background = Brushes.Transparent;
+            dlg.ShowInTaskbar = false;
+
+            var shell = new Border();
+            shell.CornerRadius = new CornerRadius(16);
+            shell.Margin = new Thickness(20);
+            shell.BorderThickness = new Thickness(1);
+            shell.BorderBrush = new SolidColorBrush(CLine);
+            var shellBg = new LinearGradientBrush();
+            shellBg.StartPoint = new Point(0, 0);
+            shellBg.EndPoint = new Point(1, 1);
+            shellBg.GradientStops.Add(new GradientStop(Color.FromArgb(0xFB, 0xFF, 0xFF, 0xFF), 0));
+            shellBg.GradientStops.Add(new GradientStop(Color.FromArgb(0xEC, 0xFF, 0xFF, 0xFF), 1));
+            shell.Background = shellBg;
+            var shadow = new System.Windows.Media.Effects.DropShadowEffect();
+            shadow.Color = Color.FromRgb(0x1F, 0x33, 0x52);
+            shadow.BlurRadius = 40; shadow.ShadowDepth = 12; shadow.Direction = 270; shadow.Opacity = 0.30;
+            shell.Effect = shadow;
+            shell.Child = panel;
+            dlg.Content = shell;
+
+            var head = panel.FindName("panelHead") as FrameworkElement;
+            if (head != null)
+                head.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+                {
+                    if (e.ButtonState == MouseButtonState.Pressed) { try { dlg.DragMove(); } catch { } }
+                };
+            var close = panel.FindName("btnPanelClose") as Border;
+            if (close != null) close.MouseLeftButtonUp += delegate { dlg.Close(); };
+            dlg.PreviewKeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.Key == Key.Escape) { e.Handled = true; dlg.Close(); }
+            };
+
+            WireNodePanel(panel);
+            dlg.Closed += delegate { RefreshMirrorCard(); };
+
+            if (previewShot != null)
+            {
+                dlg.Show();
+                var shotTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                shotTimer.Tick += delegate
+                {
+                    shotTimer.Stop();
+                    try { Shots.Capture(dlg, previewShot); }
+                    catch { }
+                    try { dlg.Close(); }
+                    catch { }
+                    ForceClose();
+                };
+                shotTimer.Start();
+                return;
+            }
+            if (_nodePanelNonModal)
+            {
+                // 自检用：非模态弹出，测试代码才能继续跑完并自己关掉它
+                dlg.Show();
+                return;
+            }
+            dlg.ShowDialog();
+            RefreshMirrorCard();
+        }
+
+        public void DebugSetNodePanelNonModal(bool on)
+        {
+            _nodePanelNonModal = on;
+        }
+
+        public void PreviewNodePanel(string path, string mode)
+        {
+            // 预览截图：只在内存里换模式，绝不写用户的设置文件
+            _previewNoSave = true;
+            if (mode == "manual")
+            {
+                _settings.MirrorMode = "manual";
+                if (string.IsNullOrEmpty(_settings.MirrorManual)) _settings.MirrorManual = AppUpdate.GiteeNode;
+            }
+            else
+            {
+                _settings.MirrorMode = "auto";
+            }
+            AppUpdate.MirrorMode = _settings.MirrorMode;
+            AppUpdate.MirrorManual = _settings.MirrorManual;
+            AppUpdate.MirrorCustom = "";
+            // 先测完两个节点再开面板截图，列表里才是新鲜速度
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { AppUpdate.ProbeNodes(null); } catch { }
+                _win.Dispatcher.BeginInvoke(new Action(delegate { OpenNodePanel(path); }));
+            });
+        }
+
+        // 自检用：在当前页面上按名字找元素
+        public UIElement DebugFind(string name)
+        {
+            if (_pageHost == null) return null;
+            var fe = _pageHost.Content as FrameworkElement;
+            return fe == null ? null : fe.FindName(name) as UIElement;
+        }
+
+        // 自检用：退出弹窗（非模态由调用方 Show），及关闭行为读写
+        public Window DebugBuildExitDialog() { return BuildExitDialog(); }
+        public string DebugCloseAction() { return _settings.CloseAction; }
+        public void DebugSetCloseAction(string a, bool save)
+        {
+            _settings.CloseAction = a;
+            if (save) _settings.Save();
+        }
+        public void DebugRaiseClose()
+        {
+            var close = Find<UIElement>("btnClose");
+            if (close == null) return;
+            var a = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+            a.RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent;
+            close.RaiseEvent(a);
+        }
+        public bool DebugMainVisible() { return _win.IsVisible; }
+        public void DebugShowMain() { ShowMainFromTray(); }
+
+        // ================= 下载节点面板 =================
+        // 模式与节点都是点一下即生效：写设置 → 同步给 AppUpdate → 重画列表。
+        private void WireNodePanel(FrameworkElement page)
+        {
+            var segAuto = page.FindName("segAuto") as Border;
+            var segManual = page.FindName("segManual") as Border;
+            var tAuto = page.FindName("segAutoText") as TextBlock;
+            var tManual = page.FindName("segManualText") as TextBlock;
+            var badge = page.FindName("mirrorBadge") as Border;
+            var badgeText = page.FindName("mirrorBadgeText") as TextBlock;
+            var current = page.FindName("mirrorCurrent") as TextBlock;
+            var currentSub = page.FindName("mirrorCurrentSub") as TextBlock;
             var probe = page.FindName("btnMirrorProbe") as Border;
             var probeText = page.FindName("btnMirrorProbeText") as TextBlock;
-            var apply = page.FindName("btnMirrorApply") as Border;
-            var current = page.FindName("mirrorCurrent") as TextBlock;
-            var result = page.FindName("mirrorProbeResult") as StackPanel;
-            if (chipAuto == null || combo == null) return;
+            var fallbackRow = page.FindName("mirrorFallbackRow") as Grid;
+            var switchFallback = page.FindName("switchFallback") as Border;
+            var thumbFallback = page.FindName("thumbFallback") as Ellipse;
+            var list = page.FindName("mirrorList") as StackPanel;
+            var reset = page.FindName("btnMirrorReset") as TextBlock;
+            if (segAuto == null || list == null) return;
 
             string mode = _settings.MirrorMode;
             string manual = _settings.MirrorManual;
-            string custom = _settings.MirrorCustom;
+            bool fallback = _settings.MirrorFallback;
+            bool probing = false;
+            // 旧版本遗留的自定义/镜像手动值：统一收敛到新的两节点体系
+            if (mode == "custom") mode = "auto";
+            if (mode == "manual" && manual != "direct" && manual.Length > 0 && manual != AppUpdate.GiteeNode)
+            { mode = "auto"; manual = ""; }
 
-            combo.Items.Clear();
-            var itDirect = new ComboBoxItem { Content = "GitHub 直连", Tag = "direct" };
-            combo.Items.Add(itDirect);
-            foreach (string m in AppUpdate.BuiltinMirrors)
-                combo.Items.Add(new ComboBoxItem { Content = AppUpdate.HostOf(m), Tag = m });
-            foreach (ComboBoxItem it in combo.Items)
-                if ((string)it.Tag == manual) { combo.SelectedItem = it; break; }
-            if (combo.SelectedItem == null) combo.SelectedItem = itDirect;
-            customBox.Text = custom;
+            Action redraw = null;
+            Action buildList = null;
+            Action<string> pick = null;
+            Action apply = null;
+            Action flash = null;
 
-            Action draw = delegate
+            flash = delegate
             {
-                SetChip(chipAuto, tAuto, mode == "auto");
-                SetChip(chipManual, tManual, mode == "manual");
-                SetChip(chipCustom, tCustom, mode == "custom");
-                manualPanel.Visibility = mode == "manual" ? Visibility.Visible : Visibility.Collapsed;
-                customPanel.Visibility = mode == "custom" ? Visibility.Visible : Visibility.Collapsed;
-                if (current != null)
-                {
-                    if (mode == "auto") current.Text = "当前：自动测速选最快（每次下载前测速）。";
-                    else if (mode == "manual") current.Text = "当前：手动 " + ComboLabel(combo) + "（不测速，直接下载）。";
-                    else current.Text = "当前：自定义 " + AppUpdate.HostOf(customBox.Text) + "（不测速，直接下载）。";
-                }
+                if (badge == null || badgeText == null) return;
+                badgeText.Text = "已生效";
+                badge.Visibility = Visibility.Visible;
+                var t = new DispatcherTimer();
+                t.Interval = TimeSpan.FromSeconds(2.2);
+                t.Tick += delegate { t.Stop(); badge.Visibility = Visibility.Collapsed; };
+                t.Start();
             };
-            draw();
 
-            chipAuto.MouseLeftButtonUp += delegate { mode = "auto"; draw(); };
-            chipManual.MouseLeftButtonUp += delegate { mode = "manual"; draw(); };
-            chipCustom.MouseLeftButtonUp += delegate { mode = "custom"; draw(); };
-            combo.SelectionChanged += delegate { draw(); };
-            customBox.TextChanged += delegate { draw(); };
-
-            apply.MouseLeftButtonUp += delegate
+            apply = delegate
             {
-                if (mode == "custom" && string.IsNullOrEmpty(customBox.Text.Trim()))
-                {
-                    MessageBox.Show("自定义模式需要填写镜像前缀，例如 https://my-mirror.example/", "下载镜像", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-                string sel = (combo.SelectedItem as ComboBoxItem != null) ? (string)((ComboBoxItem)combo.SelectedItem).Tag : "direct";
                 _settings.MirrorMode = mode;
-                _settings.MirrorManual = sel;
-                _settings.MirrorCustom = NormalizePrefix(customBox.Text);
-                _settings.Save();
+                _settings.MirrorManual = manual;
+                _settings.MirrorCustom = "";
+                _settings.MirrorFallback = fallback;
                 AppUpdate.MirrorMode = mode;
-                AppUpdate.MirrorManual = sel;
-                AppUpdate.MirrorCustom = _settings.MirrorCustom;
-                customBox.Text = _settings.MirrorCustom;
-                draw();
-                if (current != null) current.Text += "  已保存。";
+                AppUpdate.MirrorManual = manual;
+                AppUpdate.MirrorCustom = "";
+                AppUpdate.Fallback = fallback;
+                _settings.Save();
+                if (redraw != null) redraw();
+                if (flash != null) flash();
+                RefreshMirrorCard();
             };
 
-            probe.MouseLeftButtonUp += delegate
+            pick = delegate(string prefix)
             {
-                if (probeText.Text == "测速中…") return;
-                probeText.Text = "测速中…";
-                result.Children.Clear();
-                AppUpdate.MirrorCustom = NormalizePrefix(customBox.Text);
-                System.Threading.ThreadPool.QueueUserWorkItem(delegate
-                {
-                    List<AppUpdate.Channel> chans = AppUpdate.ProbeAllMirrors();
-                    _win.Dispatcher.BeginInvoke(new Action(delegate
-                    {
-                        probeText.Text = "一键测速";
-                        result.Children.Clear();
-                        bool first = true;
-                        foreach (AppUpdate.Channel ch in chans)
-                        {
-                            string speed = ch.Kbps > 0 ? Math.Round(ch.Kbps) + " KB/s" : "不可用";
-                            var tb = new TextBlock
-                            {
-                                Text = (first && ch.Kbps > 0 ? "★ " : "") + ch.Label + "　" + speed,
-                                FontSize = 11.5,
-                                Margin = new Thickness(0, 3, 0, 0),
-                                Foreground = new SolidColorBrush(first && ch.Kbps > 0 ? CAccent : Color.FromRgb(0x5F, 0x66, 0x6C)),
-                                FontWeight = first && ch.Kbps > 0 ? FontWeights.SemiBold : FontWeights.Normal
-                            };
-                            result.Children.Add(tb);
-                            if (ch.Kbps > 0) first = false;
-                        }
-                        if (result.Children.Count == 0)
-                            result.Children.Add(new TextBlock { Text = "没有测到可用镜像。", FontSize = 11.5, Foreground = new SolidColorBrush(CMuted) });
-                    }));
-                });
+                if (probing) return;
+                mode = "manual";
+                manual = prefix.Length == 0 ? "direct" : prefix;
+                apply();
             };
+
+            buildList = delegate
+            {
+                list.Children.Clear();
+                string[] nodes = AppUpdate.NodeList();
+                double best = 0;
+                foreach (string n in nodes)
+                {
+                    double k = AppUpdate.StatOf(n).Kbps;
+                    if (k > best) best = k;
+                }
+
+                string selected = null;
+                if (mode == "manual") selected = (manual == "direct" || manual.Length == 0) ? "" : manual;
+
+                var ordered = new List<string>();
+                if (selected != null && Array.IndexOf(nodes, selected) >= 0) ordered.Add(selected);
+                var rest = new List<string>(nodes);
+                rest.Sort(delegate(string a, string b)
+                {
+                    return AppUpdate.StatOf(b).Kbps.CompareTo(AppUpdate.StatOf(a).Kbps);
+                });
+                foreach (string n in rest) if (!ordered.Contains(n)) ordered.Add(n);
+
+                foreach (string n in ordered)
+                {
+                    AppUpdate.NodeStat st = AppUpdate.StatOf(n);
+                    bool isFastest = best > 0 && st.Kbps >= best;
+                    bool highlight = selected != null ? (n == selected) : (mode == "auto" ? n == AppUpdate.GiteeNode : isFastest);
+                    string pill = selected != null ? (n == selected ? "已锁定" : null) : (mode == "auto" && n == AppUpdate.GiteeNode ? "默认" : (isFastest ? "最快" : null));
+                    list.Children.Add(BuildNodeRow(n, st, best, highlight, pill, false, pick));
+                }
+            };
+
+            redraw = delegate
+            {
+                SetSeg(segAuto, tAuto, mode == "auto");
+                SetSeg(segManual, tManual, mode == "manual");
+                if (fallbackRow != null) fallbackRow.Visibility = mode == "auto" ? Visibility.Collapsed : Visibility.Visible;
+                if (switchFallback != null)
+                {
+                    switchFallback.Background = new SolidColorBrush(fallback ? CAccent : Color.FromRgb(0xD9, 0xDD, 0xE2));
+                    if (thumbFallback != null)
+                    {
+                        thumbFallback.HorizontalAlignment = fallback ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+                        thumbFallback.Margin = fallback ? new Thickness(0, 0, 2, 0) : new Thickness(2, 0, 0, 0);
+                    }
+                }
+
+                string cur;
+                string sub;
+                if (mode == "auto")
+                {
+                    cur = "当前：默认 · 优先 Gitee 官方";
+                    sub = "Gitee 失败时自动回退 GitHub 直连";
+                    AppUpdate.NodeStat gs = AppUpdate.StatOf(AppUpdate.GiteeNode);
+                    if (gs.Kbps > 0) sub += " · 上次实测 " + FmtSpeed(gs.Kbps);
+                }
+                else
+                {
+                    string p = (manual == "direct" || manual.Length == 0) ? "" : manual;
+                    cur = "当前：手动 · 优先用 " + AppUpdate.NodeLabel(p);
+                    AppUpdate.NodeStat s = AppUpdate.StatOf(p);
+                    sub = fallback ? "失败自动回退另一个节点" : "已锁定，失败不换节点";
+                    if (s.Kbps > 0) sub += " · 上次 " + FmtSpeed(s.Kbps) + " · " + FmtAgo(s.LastOkTicks);
+                }
+                if (current != null) current.Text = cur;
+                if (currentSub != null) currentSub.Text = sub;
+
+                if (buildList != null) buildList();
+            };
+
+            segAuto.MouseLeftButtonUp += delegate { if (probing) return; mode = "auto"; apply(); };
+            segManual.MouseLeftButtonUp += delegate { if (probing) return; mode = "manual"; if (manual.Length == 0) manual = AppUpdate.GiteeNode; apply(); };
+            if (switchFallback != null)
+                switchFallback.MouseLeftButtonUp += delegate { fallback = !fallback; apply(); };
+            if (reset != null)
+                reset.MouseLeftButtonUp += delegate
+                {
+                    if (probing) return;
+                    mode = "auto"; manual = ""; fallback = true;
+                    AppUpdate.ClearSkips();
+                    AppUpdate.ResetAutoOrder();
+                    apply();
+                };
+
+            if (probe != null)
+                probe.MouseLeftButtonUp += delegate
+                {
+                    if (probing) return;
+                    probing = true;
+                    if (probeText != null) probeText.Text = "测速中 0/0";
+                    System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        try
+                        {
+                            AppUpdate.ProbeNodes(delegate(int d, int t)
+                            {
+                                _win.Dispatcher.BeginInvoke(new Action(delegate
+                                {
+                                    if (probing && probeText != null) probeText.Text = "测速中 " + d + "/" + t;
+                                }));
+                            });
+                        }
+                        catch { }
+                        _win.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            probing = false;
+                            if (probeText != null) probeText.Text = "重新测速";
+                            SaveMirrorStats();
+                            redraw();
+                            RefreshMirrorCard();
+                        }));
+                    });
+                };
+
+            redraw();
         }
 
-        private static string ComboLabel(ComboBox combo)
+        // 节点行：状态点 + 名称/副标题 + 速度条 + 速度 + 胶囊，点一下即用这个节点
+        private Border BuildNodeRow(string prefix, AppUpdate.NodeStat st, double best, bool highlight, string pill, bool isCustom, Action<string> onPick)
         {
-            var it = combo.SelectedItem as ComboBoxItem;
-            return it == null ? "" : (string)it.Content;
+            bool skipped = st.SkipUntilTicks > DateTime.UtcNow.Ticks;
+            bool ok = st.Kbps > 0 && !skipped;
+
+            var row = new Border();
+            row.CornerRadius = new CornerRadius(12);
+            row.Padding = new Thickness(14, 10, 14, 10);
+            row.Margin = new Thickness(0, 0, 0, 8);
+            row.Cursor = Cursors.Hand;
+            row.BorderThickness = new Thickness(1);
+            row.Background = new SolidColorBrush(highlight ? CAccentSoft : Color.FromRgb(0xFB, 0xFC, 0xFE));
+            row.BorderBrush = new SolidColorBrush(highlight ? CAccent : Color.FromRgb(0xE9, 0xED, 0xF2));
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var dot = new Ellipse();
+            dot.Width = 8;
+            dot.Height = 8;
+            dot.VerticalAlignment = VerticalAlignment.Center;
+            dot.Fill = new SolidColorBrush(ok ? CGreen : (st.Kbps > 0 ? Color.FromRgb(0xE0, 0xA0, 0x30) : Color.FromRgb(0xC4, 0xC8, 0xCC)));
+            Grid.SetColumn(dot, 0);
+            grid.Children.Add(dot);
+
+            var nameStack = new StackPanel();
+            nameStack.VerticalAlignment = VerticalAlignment.Center;
+            var nameRow = new StackPanel();
+            nameRow.Orientation = Orientation.Horizontal;
+            var name = new TextBlock();
+            name.Text = AppUpdate.NodeLabel(prefix);
+            name.FontSize = 13;
+            name.FontWeight = FontWeights.SemiBold;
+            name.Foreground = new SolidColorBrush(CFg);
+            nameRow.Children.Add(name);
+            if (isCustom)
+            {
+                var tag = new Border();
+                tag.Background = new SolidColorBrush(CChip);
+                tag.CornerRadius = new CornerRadius(7);
+                tag.Padding = new Thickness(7, 1, 7, 1);
+                tag.Margin = new Thickness(8, 0, 0, 0);
+                tag.VerticalAlignment = VerticalAlignment.Center;
+                var tagText = new TextBlock();
+                tagText.Text = "自定义";
+                tagText.FontSize = 10;
+                tagText.Foreground = new SolidColorBrush(CMuted);
+                tag.Child = tagText;
+                nameRow.Children.Add(tag);
+            }
+            nameStack.Children.Add(nameRow);
+
+            string subText;
+            if (skipped)
+            {
+                double left = (new DateTime(st.SkipUntilTicks, DateTimeKind.Utc) - DateTime.UtcNow).TotalMinutes;
+                subText = "已自动跳过 · " + Math.Max(1, Math.Round(left)) + " 分钟后恢复";
+            }
+            else if (st.Kbps > 0)
+            {
+                subText = st.LatencyMs > 0 ? st.LatencyMs + " ms" : "延迟未知";
+                int total = st.Ok + st.Fail;
+                if (total > 0) subText += " · 成功率 " + Math.Round(st.Ok * 100.0 / total) + "%";
+                if (st.LastOkTicks > 0) subText += " · " + FmtAgo(st.LastOkTicks);
+            }
+            else if (st.LastOkTicks > 0) subText = "上次可用 " + FmtAgo(st.LastOkTicks) + "，本次不可用";
+            else if (st.Fail > 0) subText = "上次测速失败，下载时会自动重试";
+            else subText = "尚未测速";
+
+            var sub = new TextBlock();
+            sub.Text = subText;
+            sub.FontSize = 11;
+            sub.Foreground = new SolidColorBrush(CFaint);
+            sub.Margin = new Thickness(0, 3, 0, 0);
+            nameStack.Children.Add(sub);
+            Grid.SetColumn(nameStack, 2);
+            grid.Children.Add(nameStack);
+
+            var barBg = new Border();
+            barBg.Height = 6;
+            barBg.CornerRadius = new CornerRadius(3);
+            barBg.Background = new SolidColorBrush(Color.FromRgb(0xE7, 0xEA, 0xEF));
+            barBg.VerticalAlignment = VerticalAlignment.Center;
+            barBg.Margin = new Thickness(0, 0, 12, 0);
+            if (st.Kbps > 0 && best > 0)
+            {
+                var fill = new Border();
+                fill.Height = 6;
+                fill.CornerRadius = new CornerRadius(3);
+                fill.HorizontalAlignment = HorizontalAlignment.Left;
+                fill.Width = Math.Max(6, 108.0 * st.Kbps / best);
+                fill.Background = new SolidColorBrush(skipped ? Color.FromRgb(0xC4, 0xC8, 0xCC) : CAccent);
+                barBg.Child = fill;
+            }
+            Grid.SetColumn(barBg, 3);
+            grid.Children.Add(barBg);
+
+            var right = new StackPanel();
+            right.Orientation = Orientation.Horizontal;
+            right.VerticalAlignment = VerticalAlignment.Center;
+            if (!string.IsNullOrEmpty(pill))
+            {
+                var p = new Border();
+                p.Background = new SolidColorBrush(highlight ? CAccent : CChip);
+                p.CornerRadius = new CornerRadius(7);
+                p.Padding = new Thickness(7, 1, 7, 1);
+                p.Margin = new Thickness(0, 0, 8, 0);
+                p.VerticalAlignment = VerticalAlignment.Center;
+                var pt = new TextBlock();
+                pt.Text = pill;
+                pt.FontSize = 10;
+                pt.Foreground = new SolidColorBrush(highlight ? Colors.White : CMuted);
+                p.Child = pt;
+                right.Children.Add(p);
+            }
+            var speed = new TextBlock();
+            speed.Text = st.Kbps > 0 ? FmtSpeed(st.Kbps) : (skipped ? "暂不可用" : "不可用");
+            speed.FontSize = 12;
+            speed.FontWeight = FontWeights.SemiBold;
+            speed.Foreground = new SolidColorBrush(ok ? CFg : CFaint);
+            speed.MinWidth = 62;
+            speed.TextAlignment = TextAlignment.Right;
+            right.Children.Add(speed);
+            Grid.SetColumn(right, 4);
+            grid.Children.Add(right);
+
+            row.Child = grid;
+            row.MouseLeftButtonUp += delegate { if (onPick != null) onPick(prefix); };
+            return row;
         }
 
-        private static string NormalizePrefix(string s)
+        private void SetSeg(Border seg, TextBlock text, bool on)
         {
-            s = (s ?? "").Trim();
-            if (s.Length == 0) return "";
-            if (!s.EndsWith("/")) s += "/";
-            return s;
+            if (seg == null) return;
+            seg.Background = on ? new SolidColorBrush(CAccent) : Brushes.Transparent;
+            if (text != null) text.Foreground = new SolidColorBrush(on ? Colors.White : CFg);
         }
 
-        private void SetChip(Border chip, TextBlock text, bool on)
+        private static string FmtSpeed(double kbps)
         {
-            chip.Background = new SolidColorBrush(on ? CAccent : Color.FromRgb(0xF2, 0xF3, 0xF5));
-            text.Foreground = new SolidColorBrush(on ? Colors.White : Color.FromRgb(0x18, 0x1B, 0x1E));
+            if (kbps <= 0) return "不可用";
+            if (kbps >= 1024) return (kbps / 1024).ToString("0.0") + " MB/s";
+            return Math.Round(kbps) + " KB/s";
         }
+
+        private static string FmtAgo(long utcTicks)
+        {
+            if (utcTicks <= 0) return "暂无记录";
+            double min = (DateTime.UtcNow - new DateTime(utcTicks, DateTimeKind.Utc)).TotalMinutes;
+            if (min < 1) return "刚刚";
+            if (min < 60) return Math.Round(min) + " 分钟前";
+            double h = min / 60;
+            if (h < 24) return Math.Round(h) + " 小时前";
+            return Math.Round(h / 24) + " 天前";
+        }
+
+        // 节点健康度写回设置文件（只在 UI 线程调用，避免与其它保存打架）
+        private void SaveMirrorStats()
+        {
+            if (_previewNoSave) return;
+            _settings.MirrorStats = AppUpdate.StatsLines();
+            _settings.Save();
+        }
+
 
         public void ForceClose()
         {
@@ -2821,6 +3525,7 @@ namespace ZhubHub
         private string _updFile;
         private string _updError;
         private string _updCheckedText;         // 手动检查后的静态提示
+        private string _updChannel;             // 当前正在用的下载节点
 
         // 启动后自动检查一次（静默，失败不打扰）
         private void StartUpdateWatch()
@@ -2919,7 +3624,13 @@ namespace ZhubHub
             {
                 if (_updPct >= 0) return;
                 _updPct = 0; _updFile = null; _updError = null; _updLatest = r; _updKbps = 0;
+                _updChannel = null;
             }
+            // 每换一个下载节点都记下来，顶栏与设置页据此显示"正在用哪个节点"
+            AppUpdate.ChannelChanged = delegate(string label)
+            {
+                lock (_updLock) { _updChannel = label; }
+            };
             var t = new Thread(new ThreadStart(delegate
             {
                 try
@@ -2937,6 +3648,10 @@ namespace ZhubHub
                 catch (Exception ex)
                 {
                     lock (_updLock) { _updPct = -1; _updKbps = 0; _updError = ex.Message; }
+                }
+                finally
+                {
+                    AppUpdate.ChannelChanged = null;
                 }
             }));
             t.IsBackground = true;
@@ -2974,8 +3689,8 @@ namespace ZhubHub
         private void RefreshUpdateUi()
         {
             if (_pillUpdate == null) return;
-            int pct; AppUpdate.Release r; string err; string staticText; double kbps;
-            lock (_updLock) { pct = _updPct; r = _updLatest; err = _updError; staticText = _updCheckedText; kbps = _updKbps; }
+            int pct; AppUpdate.Release r; string err; string staticText; double kbps; string channel;
+            lock (_updLock) { pct = _updPct; r = _updLatest; err = _updError; staticText = _updCheckedText; kbps = _updKbps; channel = _updChannel; }
 
             string ver = r != null && r.Version != null ? r.Version.ToString(3) : null;
             string pill = null;
@@ -2990,9 +3705,10 @@ namespace ZhubHub
             }
             else if (pct >= 0)
             {
-                string spd = kbps >= 1 ? (kbps >= 1024 ? (kbps / 1024).ToString("0.0") + " MB/s" : Math.Round(kbps) + " KB/s") : "测速中";
+                string spd = kbps >= 1 ? (kbps >= 1024 ? (kbps / 1024).ToString("0.0") + " MB/s" : Math.Round(kbps) + " KB/s") : "连接中";
                 pill = "下载 " + pct + "%";
-                tip = "正在后台下载 v" + ver + "（" + pct + "% · " + spd + "），已自动选择最快的镜像，关掉窗口也会继续";
+                tip = "正在后台下载 v" + ver + "（" + pct + "% · " + spd
+                      + (string.IsNullOrEmpty(channel) ? "" : " · 节点 " + channel) + "），关掉窗口也会继续";
                 btn = "下载中 " + pct + "%";
             }
             else if (r != null)
@@ -3092,7 +3808,7 @@ namespace ZhubHub
             sp.Children.Add(s);
 
             var box = new Border();
-            box.Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF8, 0xFA));
+            box.Background = new SolidColorBrush(CChip);
             box.CornerRadius = new CornerRadius(9);
             box.Padding = new Thickness(10, 0, 10, 0);
             box.Height = 38;
@@ -3187,7 +3903,7 @@ namespace ZhubHub
             if (notes.Length > 0)
             {
                 var box = new Border();
-                box.Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF8, 0xFA));
+                box.Background = new SolidColorBrush(CChip);
                 box.CornerRadius = new CornerRadius(10);
                 box.Padding = new Thickness(14, 12, 14, 12);
                 box.Margin = new Thickness(0, 0, 0, 16);
@@ -3195,7 +3911,7 @@ namespace ZhubHub
                 nt.Text = notes;
                 nt.FontSize = 11.5;
                 nt.LineHeight = 19;
-                nt.Foreground = new SolidColorBrush(Color.FromRgb(0x5F, 0x66, 0x6C));
+                nt.Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x63, 0x6B));
                 nt.TextWrapping = TextWrapping.Wrap;
                 var scroll = new ScrollViewer();
                 scroll.MaxHeight = 210;
@@ -3220,7 +3936,7 @@ namespace ZhubHub
             var progText = new TextBlock();
             progText.Text = "准备下载…";
             progText.FontSize = 11.5;
-            progText.Foreground = new SolidColorBrush(Color.FromRgb(0x5F, 0x66, 0x6C));
+            progText.Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x63, 0x6B));
             progText.Margin = new Thickness(2, 0, 0, 8);
             progPanel.Children.Add(progText);
             var progBar = new System.Windows.Controls.ProgressBar();
@@ -3267,8 +3983,8 @@ namespace ZhubHub
             bool started = false;
             poll.Tick += delegate
             {
-                int pct; double kbps; string file; string err;
-                lock (_updLock) { pct = _updPct; kbps = _updKbps; file = _updFile; err = _updError; }
+                int pct; double kbps; string file; string err; string channel;
+                lock (_updLock) { pct = _updPct; kbps = _updKbps; file = _updFile; err = _updError; channel = _updChannel; }
                 if (pct >= 100 && file != null)
                 {
                     poll.Stop();
@@ -3289,8 +4005,9 @@ namespace ZhubHub
                 }
                 if (pct >= 0)
                 {
-                    string spd = kbps >= 1 ? (kbps >= 1024 ? (kbps / 1024).ToString("0.0") + " MB/s" : Math.Round(kbps) + " KB/s") : "测速中";
-                    progText.Text = "正在下载 v" + r.Version.ToString(3) + " … " + pct + "% · " + spd;
+                    string spd = kbps >= 1 ? (kbps >= 1024 ? (kbps / 1024).ToString("0.0") + " MB/s" : Math.Round(kbps) + " KB/s") : "连接中";
+                    progText.Text = "正在下载 v" + r.Version.ToString(3) + " … " + pct + "% · " + spd
+                                     + (string.IsNullOrEmpty(channel) ? "" : " · 节点 " + channel);
                     progBar.Value = pct;
                 }
             };
@@ -3308,7 +4025,7 @@ namespace ZhubHub
                 bNow.Visibility = Visibility.Collapsed;
                 progPanel.Visibility = Visibility.Visible;
                 progBar.Visibility = Visibility.Visible;
-                progText.Foreground = new SolidColorBrush(Color.FromRgb(0x5F, 0x66, 0x6C));
+                progText.Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x63, 0x6B));
                 progText.Text = "正在选择最快的镜像…";
                 StartBackgroundDownload(r);
                 poll.Start();
@@ -3394,7 +4111,7 @@ namespace ZhubHub
         private static Border DialogButton(string text, bool primary)
         {
             Color bg = primary ? CAccent : Colors.White;
-            Color bgHover = primary ? Color.FromRgb(0xAF, 0x32, 0x26) : Color.FromRgb(0xF2, 0xF3, 0xF5);
+            Color bgHover = primary ? Color.FromRgb(0xAF, 0x32, 0x26) : CChip;
             Color fg = primary ? Colors.White : CFg;
 
             var b = new Border();
@@ -3433,7 +4150,7 @@ namespace ZhubHub
             b.Margin = new Thickness(0, 0, 0, 10);
             b.Background = new SolidColorBrush(bg);
             b.BorderThickness = new Thickness(primary ? 0 : 1);
-            if (!primary) b.BorderBrush = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEB));
+            if (!primary) b.BorderBrush = new SolidColorBrush(CLine);
             b.Cursor = Cursors.Hand;
 
             var g = new Grid();
@@ -3545,13 +4262,13 @@ namespace ZhubHub
             if (_win.IsVisible) dlg.Owner = _win;
 
             var card = new Border();
-            card.Width = 400;
+            card.Width = 420;
             card.Margin = new Thickness(18);
             card.Background = Brushes.White;
-            card.CornerRadius = new CornerRadius(18);
+            card.CornerRadius = new CornerRadius(20);
             card.BorderThickness = new Thickness(1);
             card.BorderBrush = new SolidColorBrush(Color.FromRgb(0xEC, 0xEE, 0xF1));
-            card.Padding = new Thickness(24, 22, 24, 16);
+            card.Padding = new Thickness(28, 26, 28, 18);
 
             var shadow = new System.Windows.Media.Effects.DropShadowEffect();
             shadow.BlurRadius = 34;
@@ -3562,70 +4279,133 @@ namespace ZhubHub
 
             var sp = new StackPanel();
 
-            var head = new Grid();
-            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
+            // 顶部大圆图标（居中）
             var badge = new Border();
-            badge.Width = 38;
-            badge.Height = 38;
-            badge.CornerRadius = new CornerRadius(19);
+            badge.Width = 56;
+            badge.Height = 56;
+            badge.CornerRadius = new CornerRadius(28);
             badge.Background = new SolidColorBrush(CAccentSoft);
-            badge.VerticalAlignment = VerticalAlignment.Top;
+            badge.HorizontalAlignment = HorizontalAlignment.Center;
             var bIcon = new TextBlock();
             bIcon.Text = "\uE7E8";
             bIcon.FontFamily = new FontFamily("Segoe MDL2 Assets");
-            bIcon.FontSize = 16;
+            bIcon.FontSize = 22;
             bIcon.Foreground = new SolidColorBrush(CAccent);
             bIcon.HorizontalAlignment = HorizontalAlignment.Center;
             bIcon.VerticalAlignment = VerticalAlignment.Center;
             badge.Child = bIcon;
-            Grid.SetColumn(badge, 0);
-            head.Children.Add(badge);
+            sp.Children.Add(badge);
 
-            var headText = new StackPanel();
-            headText.Margin = new Thickness(12, 0, 0, 0);
             var title = new TextBlock();
             title.Text = "关闭竹林鸟朱雀 Hub？";
-            title.FontSize = 16.5;
+            title.FontSize = 17;
             title.FontWeight = FontWeights.SemiBold;
             title.Foreground = new SolidColorBrush(CFg);
-            var desc = new TextBlock();
-            desc.Text = "音效与音量设置保存在驱动中，关闭程序不会丢失。";
-            desc.FontSize = 11;
-            desc.Foreground = new SolidColorBrush(CFaint);
-            desc.TextWrapping = TextWrapping.Wrap;
-            desc.Margin = new Thickness(0, 5, 0, 0);
-            headText.Children.Add(title);
-            headText.Children.Add(desc);
-            Grid.SetColumn(headText, 1);
-            head.Children.Add(headText);
+            title.HorizontalAlignment = HorizontalAlignment.Center;
+            title.Margin = new Thickness(0, 14, 0, 0);
+            sp.Children.Add(title);
 
-            head.Margin = new Thickness(0, 0, 0, 20);
-            sp.Children.Add(head);
+            var desc = new TextBlock();
+            desc.Text = "音效与音量保存在驱动中，关闭不会丢失\n收进托盘可让音效继续在后台生效";
+            desc.FontSize = 11.5;
+            desc.Foreground = new SolidColorBrush(CFaint);
+            desc.TextAlignment = TextAlignment.Center;
+            desc.Margin = new Thickness(0, 8, 0, 0);
+            sp.Children.Add(desc);
+
+            // 记住选择（居中一行，点整行切换）
+            bool remember = false;
+            var rememberRow = new StackPanel();
+            rememberRow.Orientation = Orientation.Horizontal;
+            rememberRow.HorizontalAlignment = HorizontalAlignment.Center;
+            rememberRow.Margin = new Thickness(0, 16, 0, 0);
+            rememberRow.Cursor = Cursors.Hand;
+            var checkBox = new Border();
+            checkBox.Width = 16;
+            checkBox.Height = 16;
+            checkBox.CornerRadius = new CornerRadius(4);
+            checkBox.BorderThickness = new Thickness(1.2);
+            checkBox.BorderBrush = new SolidColorBrush(Color.FromRgb(0xC4, 0xC8, 0xCC));
+            checkBox.Background = Brushes.White;
+            checkBox.VerticalAlignment = VerticalAlignment.Center;
+            var checkGlyph = new TextBlock();
+            checkGlyph.Text = "\uE73E";
+            checkGlyph.FontFamily = new FontFamily("Segoe MDL2 Assets");
+            checkGlyph.FontSize = 10;
+            checkGlyph.Foreground = Brushes.White;
+            checkGlyph.HorizontalAlignment = HorizontalAlignment.Center;
+            checkGlyph.VerticalAlignment = VerticalAlignment.Center;
+            checkGlyph.Visibility = Visibility.Collapsed;
+            checkBox.Child = checkGlyph;
+            rememberRow.Children.Add(checkBox);
+            var rememberText = new TextBlock();
+            rememberText.Text = "记住选择，下次不再询问";
+            rememberText.FontSize = 11.5;
+            rememberText.Foreground = new SolidColorBrush(CMuted);
+            rememberText.VerticalAlignment = VerticalAlignment.Center;
+            rememberText.Margin = new Thickness(7, 0, 0, 0);
+            rememberRow.Children.Add(rememberText);
+            rememberRow.MouseLeftButtonUp += delegate
+            {
+                remember = !remember;
+                checkBox.Background = new SolidColorBrush(remember ? CAccent : Colors.White);
+                checkBox.BorderBrush = new SolidColorBrush(remember ? CAccent : Color.FromRgb(0xC4, 0xC8, 0xCC));
+                checkGlyph.Visibility = remember ? Visibility.Visible : Visibility.Collapsed;
+            };
+            sp.Children.Add(rememberRow);
 
             _dlgExit = false;
             _dlgTray = false;
 
-            Border bTray = DialogOption("\uE921", "最小化到后台", "窗口收进系统托盘，音量与音效继续在后台生效", true);
-            bTray.MouseLeftButtonUp += delegate { _dlgTray = true; dlg.Close(); };
-            sp.Children.Add(bTray);
+            // 底部两个等宽全圆胶囊按钮
+            var btnRow = new Grid();
+            btnRow.Margin = new Thickness(0, 18, 0, 0);
+            btnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            btnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            btnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            Border bExit = DialogOption("\uE7E8", "退出应用", "结束进程，耳机保持驱动中的当前音效与音量", false);
-            bExit.MouseLeftButtonUp += delegate { _dlgExit = true; dlg.Close(); };
-            sp.Children.Add(bExit);
+            Border bTray = ExitPillButton("收进托盘", true);
+            bTray.MouseLeftButtonUp += delegate
+            {
+                if (remember) { _settings.CloseAction = "tray"; _settings.Save(); }
+                _dlgTray = true; dlg.Close();
+            };
+            Grid.SetColumn(bTray, 0);
+            btnRow.Children.Add(bTray);
+
+            Border bExit = ExitPillButton("退出应用", false);
+            bExit.MouseLeftButtonUp += delegate
+            {
+                if (remember) { _settings.CloseAction = "exit"; _settings.Save(); }
+                _dlgExit = true; dlg.Close();
+            };
+            Grid.SetColumn(bExit, 2);
+            btnRow.Children.Add(bExit);
+            sp.Children.Add(btnRow);
 
             var cancel = new TextBlock();
             cancel.Text = "取消";
             cancel.FontSize = 11.5;
             cancel.Foreground = new SolidColorBrush(CFaint);
             cancel.HorizontalAlignment = HorizontalAlignment.Center;
-            cancel.Margin = new Thickness(0, 4, 0, 2);
+            cancel.Margin = new Thickness(0, 12, 0, 2);
             cancel.Cursor = Cursors.Hand;
             cancel.MouseEnter += delegate { cancel.Foreground = new SolidColorBrush(CAccent); };
             cancel.MouseLeave += delegate { cancel.Foreground = new SolidColorBrush(CFaint); };
             cancel.MouseLeftButtonUp += delegate { dlg.Close(); };
             sp.Children.Add(cancel);
+
+            // Esc=取消，回车=默认动作（收进托盘）
+            dlg.PreviewKeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.Key == Key.Escape) { e.Handled = true; dlg.Close(); }
+                else if (e.Key == Key.Enter)
+                {
+                    e.Handled = true;
+                    if (remember) { _settings.CloseAction = "tray"; _settings.Save(); }
+                    _dlgTray = true; dlg.Close();
+                }
+            };
 
             card.Child = sp;
             AttachCard(dlg, card, shadow);
@@ -3645,6 +4425,31 @@ namespace ZhubHub
             SetBackdropBlur(true);
 
             return dlg;
+        }
+
+        // 退出弹窗的全圆胶囊按钮
+        private static Border ExitPillButton(string text, bool primary)
+        {
+            Color bg = primary ? CAccent : Color.FromRgb(0xF5, 0xF6, 0xF8);
+            Color bgHover = primary ? Color.FromRgb(0xAF, 0x32, 0x26) : Color.FromRgb(0xEC, 0xEE, 0xF1);
+            var b = new Border();
+            b.Height = 40;
+            b.CornerRadius = new CornerRadius(20);
+            b.Background = new SolidColorBrush(bg);
+            b.BorderThickness = new Thickness(primary ? 0 : 1);
+            if (!primary) b.BorderBrush = new SolidColorBrush(CLine);
+            b.Cursor = Cursors.Hand;
+            var t = new TextBlock();
+            t.Text = text;
+            t.FontSize = 13;
+            t.FontWeight = FontWeights.SemiBold;
+            t.Foreground = new SolidColorBrush(primary ? Colors.White : CFg);
+            t.HorizontalAlignment = HorizontalAlignment.Center;
+            t.VerticalAlignment = VerticalAlignment.Center;
+            b.Child = t;
+            b.MouseEnter += delegate { b.Background = new SolidColorBrush(bgHover); };
+            b.MouseLeave += delegate { b.Background = new SolidColorBrush(bg); };
+            return b;
         }
 
         /// <summary>供 --traytest 自检托盘是否创建成功。</summary>
@@ -3674,6 +4479,10 @@ namespace ZhubHub
 
         private void ShowExitDialog()
         {
+            // 设置里记住了关闭行为：点 X 直接执行，不再弹窗
+            if (_settings.CloseAction == "tray") { MinimizeToTray(); return; }
+            if (_settings.CloseAction == "exit") { ExitApp(); return; }
+
             if (_exitDialogOpen) return;
             _exitDialogOpen = true;
 
@@ -3766,147 +4575,502 @@ namespace ZhubHub
         }
 
         // ================= 公共 =================
-        private void RunRepair()
+        private void RunRepair(string previewShot = null)
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string drv = IOPath.GetFullPath(IOPath.Combine(baseDir, @"..\..\driver"));
             string log = IOPath.Combine(IOPath.GetTempPath(), "zhub-repair-live.log");
-            try { if (File.Exists(log)) File.Delete(log); } catch { }
 
             var dlg = new Window();
-            dlg.Title = "修复音效";
-            dlg.Width = 580; dlg.Height = 480;
+            dlg.Title = "诊断与修复";
+            dlg.Width = 820; dlg.Height = 700;
             dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             dlg.Owner = _win;
             dlg.ResizeMode = ResizeMode.NoResize;
-            dlg.Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xF6, 0xF7));
+            dlg.WindowStyle = WindowStyle.None;
+            dlg.AllowsTransparency = true;
+            dlg.Background = Brushes.Transparent;
+            dlg.ShowInTaskbar = false;
 
-            var root = new StackPanel { Margin = new Thickness(20) };
-            root.Children.Add(new TextBlock { Text = "修复音效", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(0x18, 0x1B, 0x1E)) });
-            var step = new TextBlock { Text = "准备…", FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0x5F, 0x66, 0x6C)), Margin = new Thickness(0, 10, 0, 6) };
-            root.Children.Add(step);
-            var bar = new ProgressBar { Height = 6, Minimum = 0, Maximum = 8, Value = 0 };
-            root.Children.Add(bar);
+            var shell = new Border();
+            shell.CornerRadius = new CornerRadius(16);
+            shell.Margin = new Thickness(20);
+            shell.BorderThickness = new Thickness(1);
+            shell.BorderBrush = new SolidColorBrush(CLine);
+            var shellBg = new LinearGradientBrush();
+            shellBg.StartPoint = new Point(0, 0);
+            shellBg.EndPoint = new Point(1, 1);
+            shellBg.GradientStops.Add(new GradientStop(Color.FromArgb(0xFB, 0xFF, 0xFF, 0xFF), 0));
+            shellBg.GradientStops.Add(new GradientStop(Color.FromArgb(0xEC, 0xFF, 0xFF, 0xFF), 1));
+            shell.Background = shellBg;
+            var shadow = new System.Windows.Media.Effects.DropShadowEffect();
+            shadow.Color = Color.FromRgb(0x1F, 0x33, 0x52);
+            shadow.BlurRadius = 40; shadow.ShadowDepth = 12; shadow.Direction = 270; shadow.Opacity = 0.30;
+            shell.Effect = shadow;
+
+            var root = new Grid();
+            root.Margin = new Thickness(26, 22, 26, 20);
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            bool busy = true;
+            var lastItems = new List<DiagItem>();
+            Action runCheck = null;
+            Action<DiagItem> fixOne = null;
+            Action startDriver = null;
+            Action fixAll = null;
+
+            // ---------- 标题 ----------
+            var head = new Grid();
+            var headLeft = new StackPanel();
+            headLeft.Children.Add(new TextBlock { Text = "诊断与修复", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(CFg) });
+            headLeft.Children.Add(new TextBlock { Text = "自动检查驱动、音效组件与运行环境，有问题可以直接在这里修。", FontSize = 12, Foreground = new SolidColorBrush(CMuted), Margin = new Thickness(0, 5, 0, 0) });
+            head.Children.Add(headLeft);
+            head.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                if (e.ButtonState == MouseButtonState.Pressed) { try { dlg.DragMove(); } catch { } }
+            };
+            Grid.SetRow(head, 0);
+            root.Children.Add(head);
+
+            // ---------- 概览条 ----------
+            var sumBar = new Border();
+            sumBar.CornerRadius = new CornerRadius(12);
+            sumBar.Padding = new Thickness(16, 11, 16, 11);
+            sumBar.Margin = new Thickness(0, 16, 0, 12);
+            sumBar.Background = new SolidColorBrush(Color.FromArgb(0xB4, 0xFF, 0xFF, 0xFF));
+            sumBar.BorderBrush = new SolidColorBrush(CLine);
+            sumBar.BorderThickness = new Thickness(1);
+            var sumText = new TextBlock
+            {
+                Text = "正在检查…",
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(CFg),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            sumBar.Child = sumText;
+            Grid.SetRow(sumBar, 1);
+            root.Children.Add(sumBar);
+
+            // ---------- 检查项列表 ----------
+            var list = new StackPanel();
+            var scroll = new ScrollViewer();
+            scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            scroll.Margin = new Thickness(0, 0, 6, 0);
+            scroll.Content = list;
+            Grid.SetRow(scroll, 2);
+            root.Children.Add(scroll);
+
+            // ---------- 修复进度 ----------
+            var progPanel = new StackPanel();
+            progPanel.Margin = new Thickness(0, 12, 0, 0);
+            progPanel.Visibility = Visibility.Collapsed;
+            var stepText = new TextBlock { Text = "", FontSize = 12, Foreground = new SolidColorBrush(CMuted) };
+            var bar = new ProgressBar { Height = 6, Minimum = 0, Maximum = 8, Value = 0, Margin = new Thickness(0, 8, 0, 0) };
             var logBox = new TextBox
             {
                 IsReadOnly = true,
                 TextWrapping = TextWrapping.Wrap,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Height = 260,
-                Margin = new Thickness(0, 12, 0, 0),
+                Height = 108,
+                Margin = new Thickness(0, 10, 0, 0),
                 FontSize = 11,
                 Background = new SolidColorBrush(Colors.White),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEB))
+                BorderBrush = new SolidColorBrush(CLine),
+                BorderThickness = new Thickness(1)
             };
-            root.Children.Add(logBox);
-            var closeText = new TextBlock { Text = "修复中…", FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0x91, 0x99)) };
-            var closeBtn = new Border { Background = new SolidColorBrush(Color.FromRgb(0xF2, 0xF3, 0xF5)), CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Right, Child = closeText };
-            root.Children.Add(closeBtn);
-            dlg.Content = root;
+            progPanel.Children.Add(stepText);
+            progPanel.Children.Add(bar);
+            progPanel.Children.Add(logBox);
+            Grid.SetRow(progPanel, 3);
+            root.Children.Add(progPanel);
 
-            bool running = true;
-            closeBtn.MouseLeftButtonUp += delegate { if (!running) dlg.Close(); };
+            // ---------- 底部按钮 ----------
+            var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            Grid.SetRow(foot, 4);
+            root.Children.Add(foot);
 
-            Action<string> handle = delegate(string line)
+            Func<string, bool, Border> makeBtn = delegate(string text, bool primary)
             {
-                if (line == null) return;
-                if (line.StartsWith("#STEP "))
+                var b = new Border();
+                b.CornerRadius = new CornerRadius(10);
+                b.Padding = new Thickness(16, 8, 16, 8);
+                b.BorderThickness = new Thickness(1);
+                b.Cursor = Cursors.Hand;
+                b.Background = new SolidColorBrush(primary ? CAccent : Color.FromArgb(0xC8, 0xFF, 0xFF, 0xFF));
+                b.BorderBrush = new SolidColorBrush(primary ? CAccent : CLine);
+                b.Child = new TextBlock
                 {
-                    string rest = line.Substring(6);
-                    int sp = rest.IndexOf(' ');
-                    if (sp > 0) { int n; int.TryParse(rest.Substring(0, sp), out n); bar.Value = n; step.Text = rest.Substring(sp + 1); }
+                    Text = text,
+                    FontSize = 12.5,
+                    FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal,
+                    Foreground = new SolidColorBrush(primary ? Colors.White : CFg)
+                };
+                return b;
+            };
+
+            var btnRecheck = makeBtn("重新检查", false);
+            btnRecheck.Margin = new Thickness(0, 0, 10, 0);
+            var btnFixAll = makeBtn("一键修复", true);
+            btnFixAll.Margin = new Thickness(0, 0, 10, 0);
+            var btnClose = makeBtn("关闭", false);
+            foot.Children.Add(btnRecheck);
+            foot.Children.Add(btnFixAll);
+            foot.Children.Add(btnClose);
+
+            shell.Child = root;
+            dlg.Content = shell;
+
+            // ---------- 单行渲染 ----------
+            Func<DiagItem, Border> buildRow = delegate(DiagItem it)
+            {
+                var row = new Border();
+                row.CornerRadius = new CornerRadius(12);
+                row.Padding = new Thickness(14, 11, 14, 11);
+                row.Margin = new Thickness(0, 0, 0, 8);
+                row.Background = new SolidColorBrush(Color.FromArgb(0xB4, 0xFF, 0xFF, 0xFF));
+                row.BorderBrush = new SolidColorBrush(CLine);
+                row.BorderThickness = new Thickness(1);
+
+                var g = new Grid();
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                Color dotBg, dotFg;
+                string glyph;
+                if (it.State == 0) { dotBg = Color.FromRgb(0xE6, 0xF5, 0xEE); dotFg = CGreen; glyph = "\uE73E"; }
+                else if (it.State == 1) { dotBg = Color.FromRgb(0xFD, 0xF3, 0xE4); dotFg = Color.FromRgb(0xC9, 0x8A, 0x16); glyph = "\uE7BA"; }
+                else { dotBg = CAccentSoft; dotFg = CAccent; glyph = "\uE711"; }
+
+                var dot = new Border();
+                dot.Width = 24; dot.Height = 24;
+                dot.CornerRadius = new CornerRadius(12);
+                dot.Background = new SolidColorBrush(dotBg);
+                dot.VerticalAlignment = VerticalAlignment.Top;
+                dot.Margin = new Thickness(0, 1, 0, 0);
+                dot.Child = new TextBlock
+                {
+                    Text = glyph,
+                    FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                    FontSize = 12,
+                    Foreground = new SolidColorBrush(dotFg),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(dot, 0);
+                g.Children.Add(dot);
+
+                var sp = new StackPanel();
+                sp.Margin = new Thickness(6, 0, 12, 0);
+                sp.Children.Add(new TextBlock { Text = it.Title, FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(CFg) });
+                sp.Children.Add(new TextBlock
+                {
+                    Text = it.Detail,
+                    FontSize = 11.5,
+                    Foreground = new SolidColorBrush(CMuted),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 3, 0, 0)
+                });
+                Grid.SetColumn(sp, 1);
+                g.Children.Add(sp);
+
+                if (it.FixId != null && it.State != 0)
+                {
+                    var fix = new Border();
+                    fix.CornerRadius = new CornerRadius(9);
+                    fix.Padding = new Thickness(13, 6, 13, 6);
+                    fix.BorderThickness = new Thickness(1);
+                    fix.BorderBrush = new SolidColorBrush(CAccent);
+                    fix.Background = new SolidColorBrush(CAccentSoft);
+                    fix.Cursor = Cursors.Hand;
+                    fix.VerticalAlignment = VerticalAlignment.Center;
+                    fix.Child = new TextBlock
+                    {
+                        Text = it.FixLabel == null ? "修复" : it.FixLabel,
+                        FontSize = 12,
+                        Foreground = new SolidColorBrush(CAccent)
+                    };
+                    DiagItem target = it;
+                    fix.MouseLeftButtonUp += delegate { fixOne(target); };
+                    Grid.SetColumn(fix, 2);
+                    g.Children.Add(fix);
                 }
-                else if (line.StartsWith("#DONE "))
+
+                row.Child = g;
+                return row;
+            };
+
+            // ---------- 检查 ----------
+            runCheck = delegate
+            {
+                busy = true;
+                sumText.Text = "正在检查驱动与运行环境…";
+                sumText.Foreground = new SolidColorBrush(CFg);
+                list.Children.Clear();
+                list.Children.Add(new TextBlock
                 {
-                    string rest = line.Substring(6);
-                    bool ok = rest.StartsWith("ok");
-                    int sp = rest.IndexOf(' ');
-                    string msg = sp > 0 ? rest.Substring(sp + 1) : rest;
-                    bar.Value = 8;
-                    step.Text = ok ? "修复完成" : "修复未完成";
-                    logBox.AppendText(msg + "\n");
-                    logBox.ScrollToEnd();
-                    running = false;
-                    closeText.Text = "关闭";
-                    closeText.Foreground = new SolidColorBrush(Color.FromRgb(0x18, 0x1B, 0x1E));
-                    closeBtn.Cursor = System.Windows.Input.Cursors.Hand;
+                    Text = "正在检查，驱动包与系统组件各需要几秒…",
+                    FontSize = 12,
+                    Foreground = new SolidColorBrush(CFaint),
+                    Margin = new Thickness(4, 8, 0, 0)
+                });
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    List<DiagItem> items = null;
+                    string err = null;
+                    try { items = DiagEngine.Check(drv, baseDir); }
+                    catch (Exception ex) { err = ex.Message; }
+                    dlg.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        list.Children.Clear();
+                        if (err != null || items == null)
+                        {
+                            sumText.Text = "检查失败";
+                            list.Children.Add(new TextBlock
+                            {
+                                Text = "检查过程出错：" + err,
+                                FontSize = 12,
+                                Foreground = new SolidColorBrush(CAccent),
+                                TextWrapping = TextWrapping.Wrap,
+                                Margin = new Thickness(4, 8, 0, 0)
+                            });
+                            busy = false;
+                            return;
+                        }
+                        lastItems.Clear();
+                        int ok = 0, warn = 0, fail = 0;
+                        foreach (DiagItem it in items)
+                        {
+                            lastItems.Add(it);
+                            if (it.State == 0) ok++;
+                            else if (it.State == 1) warn++;
+                            else fail++;
+                            list.Children.Add(buildRow(it));
+                        }
+                        sumText.Text = string.Format("已检查 {0} 项 · {1} 正常 · {2} 警告 · {3} 异常", items.Count, ok, warn, fail);
+                        sumText.Foreground = new SolidColorBrush(fail > 0 ? CAccent : (warn > 0 ? Color.FromRgb(0xC9, 0x8A, 0x16) : CGreen));
+                        busy = false;
+                    }));
+                });
+            };
+
+            // ---------- 单项修复（不需要重装驱动的那种） ----------
+            fixOne = delegate(DiagItem it)
+            {
+                if (busy || it == null || it.FixId == null) return;
+                if (it.FixId == "driver") { startDriver(); return; }
+                busy = true;
+                progPanel.Visibility = Visibility.Visible;
+                stepText.Text = "正在处理：" + it.Title;
+                logBox.AppendText("▶ " + it.Title + "\n");
+                logBox.ScrollToEnd();
+                string fixId = it.FixId;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    bool ok;
+                    string msg;
+                    try { ok = DiagEngine.FixSimple(fixId, drv, baseDir, out msg); }
+                    catch (Exception ex) { ok = false; msg = ex.Message; }
+                    bool r = ok;
+                    string m = msg;
+                    dlg.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        logBox.AppendText((r ? "✔ " : "✘ ") + m + "\n");
+                        logBox.ScrollToEnd();
+                        stepText.Text = r ? "处理完成，正在复检…" : "处理未成功，正在复检…";
+                        runCheck();
+                    }));
+                });
+            };
+
+            // ---------- 驱动修复（沿用内置修复引擎） ----------
+            startDriver = delegate
+            {
+                if (busy) return;
+                busy = true;
+                progPanel.Visibility = Visibility.Visible;
+                stepText.Text = "准备修复驱动…";
+                bar.Value = 0;
+                logBox.AppendText("▶ 开始修复驱动与音效通道\n");
+                try { if (File.Exists(log)) File.Delete(log); } catch { }
+
+                Action<string> handle = delegate(string line)
+                {
+                    if (line == null) return;
+                    if (line.StartsWith("#STEP "))
+                    {
+                        string rest = line.Substring(6);
+                        int sp = rest.IndexOf(' ');
+                        if (sp > 0)
+                        {
+                            int n;
+                            int.TryParse(rest.Substring(0, sp), out n);
+                            bar.Value = n;
+                            stepText.Text = rest.Substring(sp + 1);
+                        }
+                    }
+                    else if (line.StartsWith("#DONE "))
+                    {
+                        string rest = line.Substring(6);
+                        bool ok = rest.StartsWith("ok");
+                        int sp = rest.IndexOf(' ');
+                        string msg = sp > 0 ? rest.Substring(sp + 1) : rest;
+                        bar.Value = 8;
+                        stepText.Text = ok ? "修复完成，正在复检…" : "修复未完成，正在复检…";
+                        logBox.AppendText((ok ? "✔ " : "✘ ") + msg + "\n");
+                        logBox.ScrollToEnd();
+                        runCheck();
+                    }
+                    else
+                    {
+                        logBox.AppendText(line + "\n");
+                        logBox.ScrollToEnd();
+                    }
+                };
+
+                if (FxStore.IsElevated())
+                {
+                    ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        RepairEngine.Run(drv, delegate(string l) { dlg.Dispatcher.BeginInvoke(handle, l); });
+                    });
                 }
                 else
                 {
-                    logBox.AppendText(line + "\n");
-                    logBox.ScrollToEnd();
+                    Process child = null;
+                    try
+                    {
+                        var psi = new ProcessStartInfo();
+                        psi.FileName = Assembly.GetExecutingAssembly().Location;
+                        psi.Arguments = "--repairchild \"" + drv + "\" \"" + log + "\"";
+                        psi.Verb = "runas";
+                        psi.UseShellExecute = true;
+                        psi.WindowStyle = ProcessWindowStyle.Hidden;
+                        child = Process.Start(psi);
+                    }
+                    catch (Exception ex)
+                    {
+                        busy = false;
+                        stepText.Text = "需要管理员授权才能修复驱动";
+                        logBox.AppendText("✘ 启动修复失败：" + ex.Message + "\n");
+                        return;
+                    }
+                    var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                    long pos = 0;
+                    Process c = child;
+                    timer.Tick += delegate
+                    {
+                        try
+                        {
+                            if (File.Exists(log))
+                            {
+                                using (var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                                {
+                                    fs.Seek(pos, SeekOrigin.Begin);
+                                    using (var sr = new StreamReader(fs, System.Text.Encoding.UTF8))
+                                    {
+                                        string ln;
+                                        while ((ln = sr.ReadLine()) != null) handle(ln);
+                                    }
+                                    pos = fs.Position;
+                                }
+                            }
+                        }
+                        catch { }
+                        bool exited = false;
+                        try { exited = c == null || c.HasExited; } catch { exited = true; }
+                        if (exited)
+                        {
+                            timer.Stop();
+                            if (busy) runCheck();
+                        }
+                    };
+                    timer.Start();
                 }
             };
 
-            if (FxStore.IsElevated())
+            // ---------- 一键修复：先修简单项，再修驱动 ----------
+            fixAll = delegate
             {
-                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                if (busy) return;
+                var simple = new List<string>();
+                bool needDriver = false;
+                foreach (DiagItem it in lastItems)
                 {
-                    RepairEngine.Run(drv, delegate(string l) { dlg.Dispatcher.BeginInvoke(handle, l); });
-                });
-            }
-            else
-            {
-                Process child = null;
-                try
-                {
-                    var psi = new ProcessStartInfo();
-                    psi.FileName = Assembly.GetExecutingAssembly().Location;
-                    psi.Arguments = "--repairchild \"" + drv + "\" \"" + log + "\"";
-                    psi.Verb = "runas";
-                    psi.UseShellExecute = true;
-                    psi.WindowStyle = ProcessWindowStyle.Hidden;
-                    child = Process.Start(psi);
+                    if (it.State == 0 || it.FixId == null) continue;
+                    if (it.FixId == "driver") needDriver = true;
+                    else if (!simple.Contains(it.FixId)) simple.Add(it.FixId);
                 }
-                catch (Exception ex)
+                if (simple.Count == 0 && !needDriver)
                 {
-                    MessageBox.Show("启动修复失败：" + ex.Message, "竹林鸟朱雀 Hub", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    progPanel.Visibility = Visibility.Visible;
+                    stepText.Text = "没有需要修复的项目";
+                    logBox.AppendText("✔ 所有可自动修复的项目都正常。\n");
                     return;
                 }
-                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-                long pos = 0;
-                Process c = child;
-                timer.Tick += delegate
+                busy = true;
+                progPanel.Visibility = Visibility.Visible;
+                stepText.Text = "正在修复…";
+                ThreadPool.QueueUserWorkItem(delegate
                 {
-                    try
+                    foreach (string id in simple)
                     {
-                        if (File.Exists(log))
+                        bool ok;
+                        string msg;
+                        try { ok = DiagEngine.FixSimple(id, drv, baseDir, out msg); }
+                        catch (Exception ex) { ok = false; msg = ex.Message; }
+                        bool r = ok;
+                        string m = msg;
+                        dlg.Dispatcher.BeginInvoke(new Action(delegate
                         {
-                            using (var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                            {
-                                fs.Seek(pos, SeekOrigin.Begin);
-                                using (var sr = new StreamReader(fs, System.Text.Encoding.UTF8))
-                                {
-                                    string ln;
-                                    while ((ln = sr.ReadLine()) != null) handle(ln);
-                                }
-                                pos = fs.Position;
-                            }
-                        }
+                            logBox.AppendText((r ? "✔ " : "✘ ") + m + "\n");
+                            logBox.ScrollToEnd();
+                        }));
                     }
-                    catch { }
-                    bool exited = false;
-                    try { exited = c == null || c.HasExited; } catch { exited = true; }
-                    if (exited)
+                    dlg.Dispatcher.BeginInvoke(new Action(delegate
                     {
-                        timer.Stop();
-                        if (running)
-                        {
-                            running = false;
-                            closeText.Text = "关闭";
-                            closeText.Foreground = new SolidColorBrush(Color.FromRgb(0x18, 0x1B, 0x1E));
-                            closeBtn.Cursor = System.Windows.Input.Cursors.Hand;
-                        }
-                        Refresh();
-                    }
-                };
-                timer.Start();
-            }
+                        busy = false;
+                        if (needDriver) startDriver();
+                        else runCheck();
+                    }));
+                });
+            };
 
+            btnClose.MouseLeftButtonUp += delegate { if (!busy) dlg.Close(); };
+            btnRecheck.MouseLeftButtonUp += delegate { if (!busy) runCheck(); };
+            btnFixAll.MouseLeftButtonUp += delegate { fixAll(); };
+
+            runCheck();
+            if (previewShot != null)
+            {
+                dlg.Show();
+                var shotTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(7) };
+                shotTimer.Tick += delegate
+                {
+                    shotTimer.Stop();
+                    try { Shots.Capture((FrameworkElement)dlg.Content, previewShot); }
+                    catch { }
+                    try { dlg.Close(); }
+                    catch { }
+                    ForceClose();
+                };
+                shotTimer.Start();
+                return;
+            }
             dlg.ShowDialog();
             Refresh();
-            SelectNav(1);
         }
+
+        public void PreviewDiagPanel(string path)
+        {
+            RunRepair(path);
+        }
+
         private void RelaunchElevated()
         {
             try
@@ -3926,13 +5090,15 @@ namespace ZhubHub
         private static Border Pill(string text, bool active)
         {
             var b = new Border();
-            b.CornerRadius = new CornerRadius(8);
-            b.Padding = new Thickness(12, 7, 12, 7);
-            b.Background = new SolidColorBrush(active ? CAccentSoft : Color.FromRgb(0xF2, 0xF3, 0xF5));
+            b.CornerRadius = new CornerRadius(10);
+            b.Padding = new Thickness(13, 7, 13, 7);
+            b.BorderThickness = new Thickness(1);
+            b.BorderBrush = new SolidColorBrush(active ? CAccent : CLine);
+            b.Background = new SolidColorBrush(active ? CAccent : CChip);
             var t = new TextBlock();
             t.Text = text;
             t.FontSize = 12;
-            t.Foreground = new SolidColorBrush(active ? CAccent : CFg);
+            t.Foreground = new SolidColorBrush(active ? Colors.White : CFg);
             if (active) t.FontWeight = FontWeights.SemiBold;
             b.Child = t;
             b.Cursor = Cursors.Hand;
@@ -3943,7 +5109,7 @@ namespace ZhubHub
         {
             var b = new Border();
             b.Width = 40; b.Height = 22; b.CornerRadius = new CornerRadius(11);
-            b.Background = new SolidColorBrush(on ? CAccent : Color.FromRgb(0xDD, 0xE0, 0xE3));
+            b.Background = new SolidColorBrush(on ? CAccent : Color.FromRgb(0xD9, 0xDD, 0xE2));
             b.Cursor = Cursors.Hand;
             var dot = new Ellipse();
             dot.Width = 18; dot.Height = 18; dot.Fill = Brushes.White;

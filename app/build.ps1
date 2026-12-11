@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 $csc  = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $fw   = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
@@ -15,6 +15,7 @@ $refs = @(
     (Join-Path $fw 'System.ServiceProcess.dll'),
     (Join-Path $fw 'System.Xaml.dll'),
     (Join-Path $fw 'System.Drawing.dll'),
+    (Join-Path $fw 'System.Web.Extensions.dll'),
     (Join-Path $fw 'System.Windows.Forms.dll'),
     (Join-Path $fw 'WPF\WindowsBase.dll'),
     (Join-Path $fw 'WPF\PresentationCore.dll'),
@@ -33,6 +34,7 @@ $cscArgs = @(
     ('/win32icon:' + (Join-Path $root 'assets\zhub.ico')),
     ('/resource:' + (Join-Path $src 'MainWindow.xaml') + ',MainWindow.xaml'),
     ('/resource:' + (Join-Path $root 'assets\zhub.png') + ',zhub.png'),
+    ('/resource:' + (Join-Path $root 'assets\headset.png') + ',headset.png'),
     '/r:System.dll',
     '/r:System.Core.dll'
 )
@@ -45,6 +47,14 @@ $pages = Join-Path $src 'pages'
 if (Test-Path $pages) {
     Get-ChildItem -LiteralPath $pages -Filter *.xaml | ForEach-Object {
         $cscArgs += ('/resource:' + $_.FullName + ',pages.' + $_.Name)
+    }
+}
+
+# 线稿图标蒙版：资源名 icons.<文件名>，代码里按 key 取
+$iconsDir = Join-Path $root 'assets\icons'
+if (Test-Path $iconsDir) {
+    Get-ChildItem -LiteralPath $iconsDir -Filter *.png | ForEach-Object {
+        $cscArgs += ('/resource:' + $_.FullName + ',icons.' + $_.Name)
     }
 }
 
@@ -78,3 +88,4 @@ foreach ($name in $sdkFiles) {
 
 $f = Get-Item -LiteralPath $out
 Write-Output ("BUILD OK: " + $f.FullName + "  " + [math]::Round($f.Length / 1KB, 1) + " KB")
+

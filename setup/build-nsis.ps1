@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $root  = Split-Path -Parent $PSScriptRoot
 $app   = Join-Path $root 'app'
 $setup = $PSScriptRoot

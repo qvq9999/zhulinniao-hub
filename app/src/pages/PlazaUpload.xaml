@@ -1,0 +1,103 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="Transparent" Margin="26,22,26,22">
+  <Grid.Resources>
+    <Style TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+    </Style>
+    <SolidColorBrush x:Key="Fg" Color="#15181C"/>
+    <SolidColorBrush x:Key="Muted" Color="#5B636B"/>
+    <SolidColorBrush x:Key="Faint" Color="#8E959D"/>
+    <SolidColorBrush x:Key="Accent" Color="#D83A2E"/>
+    <SolidColorBrush x:Key="Chip" Color="#F4F6F9"/>
+  </Grid.Resources>
+  <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="*"/>
+    <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+
+  <Grid Grid.Row="0" x:Name="uploadHead" Background="Transparent">
+    <StackPanel>
+      <TextBlock Text="上传我的配置" FontSize="18" FontWeight="Bold" Foreground="{StaticResource Fg}"/>
+      <TextBlock Text="提交后约 1 分钟自动上架，全平台可见" FontSize="11.5" Foreground="{StaticResource Faint}" Margin="0,4,0,0"/>
+    </StackPanel>
+    <Border x:Name="btnUploadClose" Width="30" Height="30" CornerRadius="10" Background="Transparent" Cursor="Hand"
+            HorizontalAlignment="Right" VerticalAlignment="Top">
+      <TextBlock Text="&#xE8BB;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{StaticResource Muted}"
+                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+  </Grid>
+
+  <!-- 表单 -->
+  <Grid Grid.Row="1" Margin="0,16,0,0">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*"/>
+      <ColumnDefinition Width="12"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0" Grid.Column="0">
+      <TextBlock Text="配置名称 *" FontSize="11.5" Foreground="{StaticResource Muted}"/>
+      <Border Background="#F7F9FC" BorderBrush="#E2E7ED" BorderThickness="1" CornerRadius="10" Padding="11,7" Margin="0,5,0,0">
+        <TextBox x:Name="upName" Background="Transparent" BorderThickness="0" FontSize="12.5" Foreground="{StaticResource Fg}" MaxLength="40"/>
+      </Border>
+    </StackPanel>
+    <StackPanel Grid.Row="0" Grid.Column="2">
+      <TextBlock Text="作者昵称" FontSize="11.5" Foreground="{StaticResource Muted}"/>
+      <Border Background="#F7F9FC" BorderBrush="#E2E7ED" BorderThickness="1" CornerRadius="10" Padding="11,7" Margin="0,5,0,0">
+        <TextBox x:Name="upAuthor" Background="Transparent" BorderThickness="0" FontSize="12.5" Foreground="{StaticResource Fg}" MaxLength="30"/>
+      </Border>
+    </StackPanel>
+
+    <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,12,0,0">
+      <TextBlock Text="一句话简介" FontSize="11.5" Foreground="{StaticResource Muted}"/>
+      <Border Background="#F7F9FC" BorderBrush="#E2E7ED" BorderThickness="1" CornerRadius="10" Padding="11,7" Margin="0,5,0,0">
+        <TextBox x:Name="upDesc" Background="Transparent" BorderThickness="0" FontSize="12.5" Foreground="{StaticResource Fg}" MaxLength="120"/>
+      </Border>
+    </StackPanel>
+
+    <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,12,0,0">
+      <TextBlock Text="标签（逗号分隔，最多 4 个）" FontSize="11.5" Foreground="{StaticResource Muted}"/>
+      <Border Background="#F7F9FC" BorderBrush="#E2E7ED" BorderThickness="1" CornerRadius="10" Padding="11,7" Margin="0,5,0,0">
+        <TextBox x:Name="upTags" Background="Transparent" BorderThickness="0" FontSize="12.5" Foreground="{StaticResource Fg}" MaxLength="60"/>
+      </Border>
+    </StackPanel>
+    <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,12,0,0">
+      <TextBlock Text="曲线来源" FontSize="11.5" Foreground="{StaticResource Muted}"/>
+      <Border Background="#F7F9FC" BorderBrush="#E2E7ED" BorderThickness="1" CornerRadius="10" Padding="8,4" Margin="0,5,0,0">
+        <ComboBox x:Name="upSource" Background="Transparent" BorderThickness="0" FontSize="12.5" Foreground="{StaticResource Fg}"/>
+      </Border>
+    </StackPanel>
+  </Grid>
+
+  <!-- 曲线预览 -->
+  <Border Grid.Row="2" Background="#F7F9FC" BorderBrush="#E6EAF0" BorderThickness="1" CornerRadius="12" Margin="0,14,0,0" Padding="14,10">
+    <Canvas x:Name="upCurve" Height="72" ClipToBounds="True"/>
+  </Border>
+
+  <TextBlock Grid.Row="3" x:Name="upHint" Text="点「生成并提交」会在浏览器打开 GitHub 提交页（用你自己的 GitHub 账号，本软件不保存任何凭据），点一下 Submit 即完成提交。"
+             FontSize="11" Foreground="{StaticResource Faint}" TextWrapping="Wrap" Margin="0,12,0,0" VerticalAlignment="Top"/>
+
+  <Grid Grid.Row="4" Margin="0,14,0,0">
+    <TextBlock x:Name="upErr" Text="" FontSize="11" Foreground="{StaticResource Accent}" VerticalAlignment="Center"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <Border x:Name="btnUploadCancel" Background="#F7F9FC" BorderBrush="#E2E7ED" BorderThickness="1" CornerRadius="11" Padding="18,9" Cursor="Hand">
+        <TextBlock Text="取消" FontSize="12.5" Foreground="{StaticResource Fg}"/>
+      </Border>
+      <Border x:Name="btnUploadOk" Background="{StaticResource Accent}" CornerRadius="11" Padding="22,9" Margin="10,0,0,0" Cursor="Hand">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="&#xE898;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="White" VerticalAlignment="Center"/>
+          <TextBlock Text="生成并提交" FontSize="12.5" Foreground="White" Margin="7,0,0,0"/>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Grid>
+</Grid>

@@ -128,6 +128,16 @@ namespace ZhubHub
             string trayOut = null;
             string updShot = null;
             string updDlShot = null;
+            string diagShot = null;
+            string nodeShot = null;
+            string nodeMode = "auto";
+            string bindShot = null;
+            string plazaShot = null;
+            bool plazaDemo = false;
+            string uploadShot = null;
+            string ovMgShot = null;
+            string ovAddShot = null;
+            bool stayOpen = false;
             Size? winSize = null;
             for (int i = 0; i < args.Length - 1; i++)
             {
@@ -137,9 +147,22 @@ namespace ZhubHub
                 if (args[i] == "--traytest") trayOut = args[i + 1];
                 if (args[i] == "--updshot") updShot = args[i + 1];
                 if (args[i] == "--upddlshot") updDlShot = args[i + 1];
+                if (args[i] == "--diagshot") diagShot = args[i + 1];
+                if (args[i] == "--nodeshot") nodeShot = args[i + 1];
+                if (args[i] == "--nodemode") nodeMode = args[i + 1];
+                if (args[i] == "--bindshot") bindShot = args[i + 1];
+                if (args[i] == "--plazashot") plazaShot = args[i + 1];
+                if (args[i] == "--plazademo") plazaDemo = true;
+                if (args[i] == "--uploadshot") uploadShot = args[i + 1];
+                if (args[i] == "--ovmgshot") ovMgShot = args[i + 1];
+                if (args[i] == "--ovaddshot") ovAddShot = args[i + 1];
+                if (args[i] == "--stayopen") stayOpen = true;
                 if (args[i] == "--clicktest" && i + 2 < args.Length) { click = args[i + 1]; clickOut = args[i + 2]; }
                 if (args[i] == "--size" && i + 1 < args.Length) { string[] wh = args[i + 1].Split('x'); double ww, hh; if (wh.Length == 2 && double.TryParse(wh[0], out ww) && double.TryParse(wh[1], out hh)) { winSize = new Size(ww, hh); } }
             }
+            // 无值开关可能出现在最后一个参数，上面的循环会漏掉，这里补查
+            if (args.Length > 0 && args[args.Length - 1] == "--plazademo") plazaDemo = true;
+            if (args.Length > 0 && args[args.Length - 1] == "--stayopen") stayOpen = true;
 
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;
@@ -159,7 +182,7 @@ namespace ZhubHub
                 e.Handled = true;
             };
 
-            if (shot == null && dlgShot == null && trayOut == null && click == null && updShot == null && updDlShot == null)
+            if (shot == null && dlgShot == null && trayOut == null && click == null && updShot == null && updDlShot == null && diagShot == null && nodeShot == null && bindShot == null && plazaShot == null && uploadShot == null && ovMgShot == null && ovAddShot == null && !stayOpen)
             {
                 bool created;
                 _instanceMutex = new System.Threading.Mutex(true, "ZhubHub.SingleInstance", out created);
@@ -252,6 +275,78 @@ namespace ZhubHub
                 win.Loaded += delegate
                 {
                     win.Dispatcher.BeginInvoke(new Action(delegate { ui.PreviewAfterUpdateCheck(path); }),
+                        DispatcherPriority.ContextIdle);
+                };
+            }
+
+            if (diagShot != null)
+            {
+                string path = diagShot;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate { ui.PreviewDiagPanel(path); }),
+                        DispatcherPriority.ContextIdle);
+                };
+            }
+
+            if (nodeShot != null)
+            {
+                string path = nodeShot;
+                string mode = nodeMode;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate { ui.PreviewNodePanel(path, mode); }),
+                        DispatcherPriority.ContextIdle);
+                };
+            }
+
+            if (bindShot != null)
+            {
+                string path = bindShot;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate { ui.PreviewBindPanel(path); }),
+                        DispatcherPriority.ContextIdle);
+                };
+            }
+
+            if (plazaShot != null)
+            {
+                string path = plazaShot;
+                bool demo = plazaDemo;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate { ui.PreviewPlaza(path, demo); }),
+                        DispatcherPriority.ContextIdle);
+                };
+            }
+
+            if (uploadShot != null)
+            {
+                string path = uploadShot;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate { ui.PreviewUpload(path); }),
+                        DispatcherPriority.ContextIdle);
+                };
+            }
+
+            if (ovMgShot != null)
+            {
+                string path = ovMgShot;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate { ui.PreviewOvManage(path); }),
+                        DispatcherPriority.ContextIdle);
+                };
+            }
+
+            if (ovAddShot != null)
+            {
+                string path = ovAddShot;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate { ui.PreviewOvPicker(path); }),
                         DispatcherPriority.ContextIdle);
                 };
             }

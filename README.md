@@ -1,53 +1,97 @@
 # 竹林鸟朱雀 Hub（ZhubHub）
 
-竹林鸟朱雀 ZG3 / C-Media CM002X1 原版驱动面板（Xear 方案）的**开源第三方重构版**：只重做界面与交互，音效 / 均衡器 / 麦克风的读写口径与原版对齐，参数经原版 `CmXearSDK` 下发给驱动自带的 APO，与官方面板共用同一份配置。
+**竹林鸟朱雀 ZG3 耳机的非官方第三方驱动面板**：功能与原版 `ZHUAUDIO HUB (CM002X1)` 对齐，界面重做成极简玻璃质感。音效 / 均衡器 / 麦克风参数经原版 `CmXearSDK` 下发给驱动自带 APO，**点一下即生效**，与官方面板共用同一份配置。
 
-> 当前实现：**原生 WPF**（.NET Framework 4.8，系统 `csc.exe` 零第三方依赖编译），单进程。
-> 当前构建 **v2.0.7**（待发布）；已发布 Release 版本线为 `… → v2.0.4 → v2.0.5 → v2.0.6（最新已发布）`。
-> 本项目为非官方重构，与竹林鸟官方无隶属关系。
+![版本](https://img.shields.io/badge/版本-2.0.7-D83A2E) ![平台](https://img.shields.io/badge/平台-Windows%2010%2F11-5B636B) ![运行时](https://img.shields.io/badge/运行时-.NET%20Framework%204.8-512BD4) ![安装器](https://img.shields.io/badge/安装器-NSIS-2E9E6E)
 
-## 更新日志
+下载：[GitHub Release](https://github.com/qvq9999/zhulinniao-hub/releases/latest) ｜ [Gitee Release（国内快）](https://gitee.com/qvq9999/zhulinniao-hub/releases/latest)
 
-**v2.0.7（待发布）**
+> 原生 WPF 单进程，系统自带 `csc.exe` 零第三方依赖编译。本项目为非官方重构，与竹林鸟官方无隶属关系。
 
-- **Gitee 更新通道**：安装包同步发布到 Gitee 同名仓库 Release；软件内检查更新与下载默认走 Gitee 国内直连，GitHub 直连作回退；下载节点精简为 Gitee 官方 + GitHub 直连两项，撤下镜像与自定义前缀。
-- **游戏自动均衡**（融入均衡器页底部卡片，不再单独占导航项）：后台每 2 秒识别前台窗口，命中绑定的游戏进程自动切换均衡器曲线（连续前台 3 秒防抖）；游戏退出或切走超 10 秒自动恢复原曲线，切换期间手动改 EQ 视为接管不再自动恢复。前台识别三级回退（主模块路径 → 有限查询权限完整路径 → 进程名），**管理员 / 反作弊保护进程也能识别**；卡片内实时显示「当前前台：xxx.exe · 已绑定/切换中/未绑定」便于核对。绑定支持从运行中进程列表选择（带真实图标）或浏览 exe，曲线可选官方 12 预设与全部自定义曲线；切换右下角玻璃 Toast 提示，概览页提示行显示「自动切换中 · 游戏 → 曲线」，概览卡片与均衡器页预设高亮同步切换结果。
-- **配置广场**：右上角新入口。社区均衡器曲线浏览 / 搜索 / 标签筛选 / 迷你曲线预览，一键「添加到我的曲线」或「直接应用」；支持本地 `.json` 导入导出。**零服务器**：公共仓库 `qvq9999/zhulinniao-hub-presets` 即数据库，索引走下载节点同款镜像通道；本地缓存仅作秒开占位与断网兜底，每次打开后台拉取仓库最新索引（仓库为空即显示空广场）；上传经浏览器预填 GitHub Issue（用户自己的账号），仓库 Action 自动校验收录，约 1 分钟上架。
-- **下载节点紧凑化**：设置页原大卡改为一行摘要卡（模式 + 当前节点 + 速度），点击弹出玻璃面板完成全部设置；节点只保留 **Gitee 官方（默认）＋ GitHub 直连（回退）** 两项，启动测一次、节点健康度记忆、失败自动回退保留。
-- **退出弹窗重做**：居中胶囊双按钮（收进托盘 / 退出应用）+「记住选择」；设置页新增「关闭按钮行为」（每次询问 / 收进托盘 / 退出应用）双向联动。
-- **UI**：方案 D「极简玻璃」主题全页统一；Z 字白红图标；概览页卡片底边对齐、均衡器卡总开关、朱雀 ZG3 黑红实拍耳机图；左下角显示软件版本号。
-- **概览均衡器卡片管理**：均衡器卡新增「管理」模式——拖拽卡片自由排序、点 × 从概览移除（曲线本身保留）、从「未显示的官方预设 + 我的曲线」里添加，或导入 `.json` 曲线文件；显示上限 12 张，至少保留 1 张；显示列表持久化，自定义曲线改名 / 删除时自动同步。
-- **修复音效**：点击后自动检查驱动 / 音效通道 / 活动端点等 11 项运行条件，可视化面板内一键修复。
-- 自检新增 `gamelink` / `plaza` / `plazareal` / `nodecard` / `closemem` / `dialogx` / `ovcards` / `gamereal` 链路验证（`gamereal` 用真实前台进程端到端验证自动切换、双页高亮同步与退出恢复）。
-- 修复玻璃弹窗（配置广场 / 添加绑定 / 上传配置）右上角 X 被标题区拖动吞掉点击的问题；广场索引以仓库为唯一事实，拉取成功即采纳（含空索引），仅拉取失败回退本地缓存。
+## 界面预览
 
-**v2.0.6**
+概览页：设备状态、均衡器预设卡片（可管理）、音效快捷开关、麦克风实时波纹。
 
-- 音效 / 均衡器 / 麦克风参数改为经原版 `CmXearSDK.dll` 下发，**点一下开关即生效**（此前只写端点注册表，APO 不重读参数，表现为"点了没反应"）。
-- 新增 `XearSdk` 封装层：初始化 → 激活许可证 → 按 `VID_0D8C / PID_0334` + `DataFlow` 定位播放 / 录音端点 → 下发属性；端点重枚举时自动重找。
-- 自检新增 `sdk_init` / `sdk_write` / `fx_all_switches`，9 个音效开关全链路（写入 → 回读确认 → 复原）纳入验证，共 14 项。
-- 打包统一为 NSIS，仓库不再携带 SDK 二进制（构建时按顺序从本地目录取，见下文）。
-- 修复 `build.ps1` / `build-nsis.ps1` 的 UTF-8 BOM 与中文路径问题，`installer.nsi` 编译前自动补 BOM。
+![概览页](docs/screenshots/overview.png)
 
-**v2.0.5**
+均衡器页：10 段竖推子 + 官方预设 / 我的曲线；底部「游戏自动均衡」卡正在按前台游戏自动切换曲线。
 
-- 蓝牙 / 2.4G 连接识别与新概览页。
+![均衡器与游戏自动均衡](docs/screenshots/eq-game-auto.png)
 
-## 功能
+下载节点面板：Gitee 官方默认、GitHub 直连回退，点一下即生效。
 
-- **概览**：设备卡（名称 / 连接方式 / 驱动版本 / 端点格式 / 设备 ID / 电量）、EQ 预设快捷选择、**音效快捷开关**（6 个音效各一个按钮，点一下开、再点关）、播放音量，以及右上角麦克风卡里的**音量 / 静音 / 实时语音波纹**（电平与 dB 峰值，持续无输入会提示检查开关）。
-- **三种连接方式**：自动识别耳机当前走 **2.4G 接收器 / 蓝牙**（2.4G 在系统里就是一个 USB 音频设备，软件按 USB 通路接入）。蓝牙下仍然可以调**播放音量、静音、麦克风音量**，并在概览与设置页显示**耳机电量**（读 Windows 的蓝牙电量属性，和系统设置里显示的是同一个值）。
-- **蓝牙模式说明**：音效 / 均衡器依赖 C-Media 的电脑端 APO，蓝牙链路用不上，这两页在蓝牙下会换成说明卡，接回 USB 或 2.4G 自动恢复。蓝牙下麦克风默认不常开——持续占用麦克风会把耳机从 A2DP 立体声切到免提单声道，需要时点概览页麦克风卡里的小标签手动检测。
-- **音效**：6 项耳机音效（7.1 环绕、音频明亮化、动态低频、智能音量、人声清晰化、环绕扩增），含模式 / 等级 / 频段等子参数；参数经原版 SDK 实时下发，**点一下即生效**，不重启音频服务、不打断其它程序的声音。
-- **均衡器**：10 段竖推子（30 Hz — 16 kHz，±20 dB），官方预设 + 多条自定义曲线（可**保存 / 改名 / 删除**），顶部醒目的**开启 / 关闭**开关；与概览页预设共用同一份数据。
-- **麦克风**：输入音量、麦克风降噪（强度可调）、Xear 魔幻音效（怪兽 / 卡通 / 男生 / 女生）。
-- **游戏自动均衡**：绑定游戏 exe → 均衡器曲线，前台识别自动切换、离开自动恢复；入口在均衡器页底部「游戏自动均衡」卡，绑定关系点一下即改即生效，托盘驻留时同样工作。
-- **配置广场**：社区曲线浏览 / 一键添加 / 直接应用 / 本地导入导出；GitHub 公共仓库当数据库，镜像加速 + 本地缓存，上传走预填 Issue + Action 自动收录，全程零服务器、软件不内置任何凭据。
-- **修复音效**：软件内**可视化进度页**（当前步骤 + 进度条 + 实时日志），不再弹出外置终端；驱动 / 音效通道 / 活动端点均就绪时**健康早退**，不重装驱动、不重启设备、不影响其它程序声音。
-- **设置**：开机自启动、**关闭按钮行为**（每次询问 / 收进托盘 / 退出应用）、**下载节点**（紧凑卡 + 弹出面板）、关于（版本 / 设置文件路径 / 项目地址）、检查更新。
-- **下载节点**：仅 **Gitee 官方**（国内直连，默认首选）与 **GitHub 直连**（回退）两个节点；默认 / 手动两种模式，手动可锁定单节点；**重新测速**横向对比并标出最快；旧版遗留的镜像 / 自定义设置启动时自动收敛到新体系。
-- **在线更新**：检查更新优先走 Gitee `releases/latest`（国内直连、无配额限流），失败回退 GitHub 接口 / atom 链；每次启动自动检查新版本；下载默认 Gitee 官方、失败回退 GitHub 直连，**后台静默下载**（关弹窗也继续），更新弹窗内实时显示进度与速度，下好一键安装；新版启动时自动清理下载残留；**用户设置完整保留**。
-- **窗口 / 托盘**：任意空白处按住拖动，四边四角缩放；最小化收进托盘，单击恢复；重复启动只唤起已运行实例。
+![下载节点](docs/screenshots/nodes.png)
+
+退出弹窗：收进托盘 / 退出应用，可记住选择。
+
+![退出弹窗](docs/screenshots/exit-dialog.png)
+
+## 功能一览
+
+### 概览
+
+- 设备卡：名称、**2.4G / 蓝牙自动识别**、驱动版本、端点格式、设备 ID；蓝牙下显示**耳机电量**（与系统设置同源）。
+- 均衡器预设卡：官方 12 预设 + 自定义曲线快捷切换，带总开关；**管理模式**可拖拽换序、移除、添加未显示预设 / 我的曲线、导入 `.json`，上限 12 张、至少留 1 张，布局持久化。
+- 6 个音效快捷开关（点一下开、再点关）、播放音量滑杆。
+- 麦克风卡：音量 / 静音 / **实时语音波纹**与 dB 峰值；持续无输入会提示检查开关。
+
+### 音效与均衡器
+
+- 6 项耳机音效：7.1 环绕、音频明亮化、动态低频、智能音量、人声清晰化、环绕扩增，含模式 / 等级 / 频段子参数；经原版 SDK 实时下发，不重启音频服务、不打断其它程序声音。
+- 10 段图形均衡（31 Hz — 16 kHz，±20 dB）竖推子；官方预设 + 多条自定义曲线，可保存 / 改名 / 删除 / 导入导出。
+- **游戏自动均衡**（均衡器页底部卡片）：绑定游戏进程 → 曲线后，前台命中自动切换（连续 3 秒防抖），退出或切走超 10 秒自动恢复；切换期间手动改 EQ 视为接管。前台识别三级回退，**管理员 / 反作弊保护进程也能识别**；卡内实时显示当前前台进程，切换时概览与均衡器双页高亮同步 + 玻璃 Toast 提示；托盘驻留时同样工作。
+
+### 麦克风
+
+- 输入音量、麦克风降噪（强度可调）、Xear 魔幻音效（怪兽 / 卡通 / 男生 / 女生）。
+
+### 配置广场
+
+- 社区均衡器曲线浏览 / 搜索 / 标签筛选 / 迷你曲线预览，一键「添加到我的曲线」或「直接应用」；本地 `.json` 导入导出。
+- **零服务器**：公共仓库 [`zhulinniao-hub-presets`](https://github.com/qvq9999/zhulinniao-hub-presets) 即数据库；每次打开后台拉最新索引，断网才回退本地缓存；上传经浏览器预填 GitHub Issue（你自己的账号），仓库 Action 自动校验收录，约 1 分钟上架。软件不内置任何凭据。
+
+### 修复与设置
+
+- **修复音效**：点击自动检查驱动 / 音效通道 / 活动端点等 11 项运行条件，可视化面板一键修复；全部就绪时健康早退，不重装驱动、不重启设备。
+- 设置：开机自启动、**关闭按钮行为**（每次询问 / 收进托盘 / 退出应用，与退出弹窗「记住选择」双向联动）、下载节点、检查更新、关于（版本 / 设置路径 / 项目地址）。
+
+### 更新与下载节点
+
+- 检查更新优先 **Gitee 国内直连**（无配额限流），失败回退 GitHub 接口 / atom 链；启动自动检查。
+- 下载节点仅两项：**Gitee 官方（默认）**＋ **GitHub 直连（回退）**；默认 / 手动两模式，手动可锁定单节点；启动测速一次、健康度记忆、失败自动回退、断点续传。
+- 后台静默下载（关弹窗也继续），弹窗内实时进度与速度，下好一键安装；**用户设置完整保留**，新版启动自动清理下载残留。
+
+### 窗口与托盘
+
+- 任意空白处按住拖动、四边四角缩放；最小化收进托盘、单击恢复；重复启动只唤起已运行实例。
+
+## 安装
+
+1. 从 [GitHub](https://github.com/qvq9999/zhulinniao-hub/releases/latest) 或 [Gitee](https://gitee.com/qvq9999/zhulinniao-hub/releases/latest) 下载 `ZhubHub-Setup.exe`（国内推荐 Gitee）。
+2. 运行 NSIS 安装器：支持自定义安装目录（记住上次选择）；安装前原生检测音效通道，**已就绪则跳过驱动安装、不重启设备**，仅首次或缺失时注册驱动；未变更驱动文件跳过重拷。
+3. 创建桌面 / 开始菜单快捷方式与标准卸载项；卸载保留 `%APPDATA%\ZhubHub` 用户设置。
+
+## 生效机制
+
+- 参数经原版 `CmXearSDK.dll` 下发：`CmXearInit` → 激活许可证 → 按 `VID_0D8C / PID_0334` + `DataFlow` 定位播放 / 录音端点 → `CmSetProperty`。只写端点注册表**不会**即时生效（APO 不重读），这是旧版「点了没反应」的根因。
+- 随包需带 `CmXearSDK.dll` 与 `CEB122D4.crt`（与 exe 同目录）；二者为 C-Media 原厂文件，**仓库不分发二进制**，安装包内附带、版权归 C-Media / 竹林鸟所有，仅用于本机设备驱动功能。
+- 构建时 `app\build.ps1` 按序查找 SDK：① `app\vendor\sdk\`；② 环境变量 `ZHUB_XEAR_SRC`；③ 原版默认目录 `D:\ZHUAUDIO HUB (CM002X1)\UI`。
+- SDK 不可用时退回写注册表（可保存、不即时生效），并保留端点重启兜底。
+
+## 构建与自检
+
+只需 Windows 自带 .NET Framework 4.8，无需安装 SDK：
+
+```powershell
+# 编译主程序 -> app\bin\ZhubHub.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File .\app\build.ps1
+# 打包 NSIS 安装器 -> dist\ZhubHub-Setup.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File .\setup\build-nsis.ps1
+```
+
+- `--selftest <txt>`：14 项硬件 / SDK / 读写链路自检（设备在位、端点、音量、静音、9 开关全链路、EQ 往返、设置往返、自启动）。
+- `--clicktest <链路> <txt>`：UI 链路验证（`min|close|eqon|nodecard|closemem|gamelink|plaza|plazareal|dialogx|ovcards|gamereal`）；`gamereal` 用真实前台进程端到端验证自动切换、双页高亮与退出恢复。
+- `--page 0..4`（概览 / 音效 / 均衡器 / 麦克风 / 设置）、`--shot/--exitdlg/--diagshot/--nodeshot/--bindshot/--plazashot/--uploadshot/--ovmgshot/--ovaddshot/--updshot/--upddlshot <png>`、`--updatetest/--updatedl <txt>`、`--repaircheck/--repair/--repairchild`、`--stayopen`（调试常驻）等，详见源码 `Program.cs`。
 
 ## 目录结构
 
@@ -55,48 +99,23 @@
 .
 ├── app/                  # WPF 源码（src/ + pages/ + assets/ + build.ps1）
 ├── app/vendor/sdk/       # 原版 SDK 放置处（CmXearSDK.dll + CEB122D4.crt，不入库）
-├── setup/                # 安装器：nsis/installer.nsi + build-nsis.ps1（唯一打包方式）
-├── presets-repo/         # 配置广场公共仓库的本地 staging（publish.yml + index.json + README）
-├── driver/               # 耳机驱动：base / apo / ext（首次安装时注册）
+├── setup/                # NSIS 安装器（nsis/installer.nsi + build-nsis.ps1，唯一打包方式）
+├── presets-repo/         # 配置广场公共仓库本地 staging（publish.yml + index.json）
+├── driver/               # 耳机驱动 base / apo / ext（首次安装时注册）
+├── docs/screenshots/     # README 实机截图
 ├── repair-apo.ps1        # 修复音效脚本（安装器 / 命令行备用）
-├── 修复音效.cmd / 一键修复音效.cmd
-└── README.md
+└── 修复音效.cmd
 ```
 
-## 构建
+## 说明与常见问题
 
-只需 Windows 自带的 .NET Framework 4.8（`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`），无需安装 SDK。
+- **蓝牙模式**：音效 / EQ 依赖电脑端 APO，蓝牙链路用不上，对应页换说明卡，接回 USB / 2.4G 自动恢复；蓝牙下麦克风不常开（避免耳机被切到免提单声道），需要时在概览麦克风卡手动检测。音量 / 静音 / 电量蓝牙下仍可用。
+- **设备识别**按硬件 ID（2.4G `VID_0D8C&PID_0334`、蓝牙侧 VID/PID），不绑定序列号 / 蓝牙地址：同款其它机器一样识别；改过设备名也认，认不出才退回名字关键字与 C-Media 芯片兜底。
+- 只对本设备实际开放的通道做界面，原版未开放的空间音频、LED 等**不造假界面**。
+- 音效 / EQ / 麦克风参数与官方面板共用同一份 APO 配置，两边改互相同步。
 
-```powershell
-# 编译主程序 -> app\bin\ZhubHub.exe
-powershell -NoProfile -ExecutionPolicy Bypass -File .\app\build.ps1
+## 更新日志
 
-# 打包 NSIS 安装器 -> dist\ZhubHub-Setup.exe（会先编译主程序）
-powershell -NoProfile -ExecutionPolicy Bypass -File .\setup\build-nsis.ps1
-```
+**v2.0.7**（当前）：极简玻璃主题全页统一；概览均衡器卡片管理（增删 / 拖拽 / 导入 / 12 上限）；游戏自动均衡融入均衡器页；配置广场（零服务器）；修复音效自动检查 + 可视化修复；Gitee 更新通道 + 两节点精简；退出弹窗重做 + 关闭行为设置；弹窗 X 修复、广场缓存以仓库为准。
 
-NSIS 安装器**支持自定义安装目录**（记住上次选择）；安装前先原生检测音效通道，已就绪则**跳过驱动安装、不重启设备**，仅首次安装或缺失时才用 `pnputil` 注册驱动；未变更的驱动文件跳过重拷以加快更新。创建桌面 / 开始菜单快捷方式与标准卸载项；卸载保留 `%APPDATA%\ZhubHub` 里的用户设置。
-
-## 生效机制说明
-
-音效开关 / EQ 的参数通过**原版 SDK（`CmXearSDK.dll`）**下发，与官方 XearONE 走的是同一条路：点一下即生效，不重启音频服务、不打断其它程序的声音。
-
-- 只往端点 `FxProperties` 写注册表是**不会**生效的：APO 不会重新读参数，之前「点了没反应」就是这个原因。
-- SDK 初始化顺序：`CmXearInit` → `CmActivateLicense(B46429AE-6FA2-47AB-9749-64887CCAB0AA)` → 按 `USBVendorID=0D8C / USBProductID=0x0334` + `DataFlow`（1=播放、2=录音）找到耳机端点 → `CmSetProperty(端点UID, 属性名, 值)`。
-- 随包必须带两个文件，且与 `ZhubHub.exe` 同目录：`CmXearSDK.dll` 与许可证证书 `CEB122D4.crt`（缺证书时 `CmActivateLicense` 返回 2 LicenseError，所有属性读写都会被拒）。
-- 这两个文件是 C-Media 原厂文件，仓库不存二进制。`app\build.ps1` 会按顺序查找并拷到 `app\bin\`：① `app\vendor\sdk\`；② 环境变量 `ZHUB_XEAR_SRC` 指向的原版 UI 目录；③ 原版默认目录 `D:\ZHUAUDIO HUB (CM002X1)\UI`。手动放置：把原版 `UI\CmXearSDK.dll` 与 `UI\CEB122D4.crt` 复制到 `app\vendor\sdk\`。
-- 补充说明：`cmjokkoo.dll` / `cmhidra.dll` 那条 HID 通道不适用本机型（`CmGetDevice` 取不到设备），走的是 `CmXearSDK` 的 APO 属性通道。
-- SDK 不可用时自动退回「直接写注册表」（能保存，但不会即时生效）；`FxStore.RestartEndpointDevice()` 保留为极端情况下的兜底手段。
-
-
-## 调试参数
-
-`ZhubHub.exe --page 0..4`（概览 / 音效 / 均衡器 / 麦克风 / 设置）、`--shot <png>`、`--size WxH`、`--exitdlg <png>`、`--diagshot <png>`、`--nodeshot <png> --nodemode auto|manual|custom`、`--bindshot <png>`、`--plazashot <png> [--plazademo]`、`--uploadshot <png>`、`--ovmgshot <png>`、`--ovaddshot <png>`、`--stayopen`（调试：绕过单实例并常驻）、`--traytest <txt>`、`--clicktest min|close|eqon|nodecard|closemem|gamelink|plaza|plazareal|dialogx|ovcards|gamereal <txt>`、`--selftest <txt>`、`--updatetest <txt>`、`--updatedl <txt>`、`--updshot <png>`、`--upddlshot <png>`、`--repaircheck <flag>`、`--repair <drv> <log>`、`--repairchild <drv> <log>`。
-
-## 说明
-
-- 只对本设备实际开放的通道做界面，原版未开放的空间音频、LED 等不造假界面。
-- 设备识别按**硬件 ID**（2.4G 接收器 `VID_0D8C&PID_0334`、蓝牙侧耳机端 VID/PID）判定，不绑定某一只耳机的序列号或蓝牙地址：同款的其它机器装上去一样能识别；用户改过设备名时也认，实在认不出才退回名字关键字和 C-Media 芯片兜底。
-- 音效 / EQ / 麦克风参数与官方面板共用同一份 APO 配置。
-- 更新检查与下载默认走 Gitee 官方国内直连（Release 附件），失败回退 GitHub 直连；可在设置中手动锁定节点。
-- 安装包内置的 `CmXearSDK.dll` / `CEB122D4.crt` 版权归 C-Media / 竹林鸟所有，仅用于本机设备的驱动功能，仓库不再分发这两个二进制文件。
+历史版本（v2.0.6 SDK 即时生效 / v2.0.5 蓝牙识别等）见 [Releases](https://github.com/qvq9999/zhulinniao-hub/releases)。

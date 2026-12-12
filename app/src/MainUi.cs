@@ -92,7 +92,7 @@ namespace ZhubHub
         private static readonly Color CLine = Color.FromRgb(0xE2, 0xE7, 0xED);
         private static readonly Color CChip = Color.FromRgb(0xF4, 0xF6, 0xF9);
 
-        private static readonly string[] PageTitles = { "概览", "音效", "均衡器", "麦克风", "设置" };
+        private static readonly string[] PageTitles = { "概览", "音效", "均衡器", "麦克风", "设置", "反馈" };
 
         // 线稿图标（资源名 icons.<key>.png）：形状来自蒙版，颜色由调用方给
         private static readonly Dictionary<string, ImageSource> _iconCache = new Dictionary<string, ImageSource>();
@@ -223,6 +223,7 @@ namespace ZhubHub
             ApplyShellClip();
             InstallWindowDrag();
             InstallWindowResize();
+            InstallNoFocusVisual();
             Refresh();
             StartUpdateWatch();
             StartGameWatch();
@@ -352,6 +353,15 @@ namespace ZhubHub
             // 左下角显示本程序当前版本号（驱动版本在概览页与设置页里看）
             if (_txtRailDriver != null)
                 _txtRailDriver.Text = "v" + Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+            var btnFb = Find<Border>("btnFeedback");
+            if (btnFb != null)
+            {
+                _btnFeedback = btnFb;
+                btnFb.MouseLeftButtonUp += delegate { SelectNav(5); };
+            }
+            _fbNavIcon = Find<TextBlock>("fbIcon");
+            _fbNavLabel = Find<TextBlock>("fbLabel");
+            _fbDot = Find<Ellipse>("fbDot");
             TextBlock lnkDevMore = Find<TextBlock>("lnkDevMore");
             if (lnkDevMore != null) lnkDevMore.MouseLeftButtonUp += delegate { SelectNav(4); };
 
@@ -1435,6 +1445,7 @@ namespace ZhubHub
 
             _txtPageTitle.Text = PageTitles[index];
             _currentPage = index;
+            PaintFbNav(index == 5);
 
             if (index == 0)
             {
@@ -1455,7 +1466,7 @@ namespace ZhubHub
 
         private void LoadPage(int index)
         {
-            string[] files = { null, "pages.Fx.xaml", "pages.Eq.xaml", "pages.Mic.xaml", "pages.Settings.xaml" };
+            string[] files = { null, "pages.Fx.xaml", "pages.Eq.xaml", "pages.Mic.xaml", "pages.Settings.xaml", "pages.Feedback.xaml" };
             try
             {
                 Assembly asm = Assembly.GetExecutingAssembly();
@@ -1473,10 +1484,13 @@ namespace ZhubHub
                         case 2: WireEq(page); WireGameLink(page); break;
                         case 3: WireMic(page); break;
                         case 4: WireDevice(page); WireSettings(page); break;
+                        case 5: WireFeedbackPage(page); break;
 
                     }
                 }
-                _txtHeaderSub.Text = PageTitles[index];
+                _txtHeaderSub.Text = index == 5
+                    ? "反馈与建议 · 作者回复会显示在这里"
+                    : PageTitles[index];
             }
             catch (Exception ex)
             {
@@ -1534,6 +1548,25 @@ namespace ZhubHub
         }
 
         // 页面载入后统一去掉焦点虚线框：滚动区不可聚焦，所有元素不画 FocusVisual
+        // 彻底关掉键盘焦点的虚线框：WPF 默认会给获得键盘焦点的控件套一层虚线 FocusVisual，
+        // 在自绘扁平界面上非常突兀。这里在焦点生效前把 FocusVisualStyle 清空，
+        // 页面里后续动态创建的控件同样覆盖。
+        private void InstallNoFocusVisual()
+        {
+            InstallNoFocusVisual(_win);
+        }
+
+        private static void InstallNoFocusVisual(Window w)
+        {
+            if (w == null) return;
+            w.AddHandler(Keyboard.PreviewGotKeyboardFocusEvent,
+                new KeyboardFocusChangedEventHandler(delegate(object s, KeyboardFocusChangedEventArgs e)
+                {
+                    var fe = e.NewFocus as FrameworkElement;
+                    if (fe != null && fe.FocusVisualStyle != null) fe.FocusVisualStyle = null;
+                }), true);
+        }
+
         private static void KillFocusVisuals(DependencyObject root)
         {
             if (root == null) return;
@@ -3539,6 +3572,12 @@ namespace ZhubHub
             once.Interval = TimeSpan.FromSeconds(4);
             once.Tick += delegate { once.Stop(); AutoCheckUpdate(); };
             once.Start();
+
+            // 启动后拉一次反馈未读，给侧栏红点
+            var fbOnce = new DispatcherTimer();
+            fbOnce.Interval = TimeSpan.FromSeconds(9);
+            fbOnce.Tick += delegate { fbOnce.Stop(); RefreshFbDot(); };
+            fbOnce.Start();
         }
 
         private bool _autoPopupShown = false;
@@ -3828,6 +3867,7 @@ namespace ZhubHub
             box.Padding = new Thickness(10, 0, 10, 0);
             box.Height = 38;
             var input = new TextBox();
+            input.FocusVisualStyle = null;
             input.Text = value ?? "";
             input.BorderThickness = new Thickness(0);
             input.Background = Brushes.Transparent;
@@ -3878,6 +3918,7 @@ namespace ZhubHub
             dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             dlg.Opacity = 0;
             if (_win.IsVisible) dlg.Owner = _win;
+            InstallNoFocusVisual(dlg);
             return dlg;
         }
         private static Border GlassCard(double width)

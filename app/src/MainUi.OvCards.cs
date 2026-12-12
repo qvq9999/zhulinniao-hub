@@ -20,6 +20,14 @@ namespace ZhubHub
         private int _ovDragIndex = -1;
         private bool _ovDragMoved;
         private Point _ovDragStart;
+        // 拖动排序：卡片留在网格里跟随鼠标，其余卡片用 TranslateTransform 做位移补间
+        private Border _dndCard;
+        private bool _dndActive;
+        private int _dndOrig;
+        private Point _dndGrab;
+        private Point _dndBase;
+        private TranslateTransform _dndTt;
+        private ScaleTransform _dndScale;
         private bool _ovHostWired;
         private bool _ovPickerNonModal;
 
@@ -106,6 +114,21 @@ namespace ZhubHub
 
         private void BuildOvTiles(UniformGrid host, bool bt)
         {
+            // 重建前先收掉进行中的拖动，避免旧卡片与新列表叠在一起（曾经出现重复图标的原因）
+            if (_dndCard != null)
+            {
+                var old = _dndCard;
+                _dndCard = null;
+                _dndActive = false;
+                _ovDragIndex = -1;
+                _dndTt = null;
+                _dndScale = null;
+                old.RenderTransform = null;
+                old.Effect = null;
+                old.Opacity = 1;
+                Panel.SetZIndex(old, 0);
+            }
+            host.Children.Clear();
             EnsureOvCards();
             for (int i = 0; i < _ovCards.Count; i++)
             {
@@ -158,6 +181,19 @@ namespace ZhubHub
                 {
                     var grid = new Grid();
                     grid.Children.Add(sp);
+
+                    // 移动把手：一眼看出这张卡可以拖
+                    var grip = new TextBlock();
+                    grip.Text = "\u283F";
+                    grip.FontSize = 12;
+                    grip.Foreground = new SolidColorBrush(active ? Colors.White : CMuted);
+                    grip.HorizontalAlignment = HorizontalAlignment.Left;
+                    grip.VerticalAlignment = VerticalAlignment.Top;
+                    grip.Margin = new Thickness(2, -2, 0, 0);
+                    grip.Opacity = active ? 0.75 : 0.85;
+                    grip.IsHitTestVisible = false;
+                    grid.Children.Add(grip);
+
                     var badge = new Border();
                     badge.Width = 18; badge.Height = 18;
                     badge.CornerRadius = new CornerRadius(9);
@@ -183,8 +219,11 @@ namespace ZhubHub
                     b.Child = grid;
                     b.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
                     {
-                        _ovDragIndex = idx;
-                        _ovDragMoved = false;
+                        if (_dndCard != null) return;
+                        _dndCard = b;
+                        _dndActive = false;
+                        _dndOrig = host.Children.IndexOf(b);
+                        _dndGrab = e.GetPosition(b);
                         _ovDragStart = e.GetPosition(host);
                         host.CaptureMouse();
                         e.Handled = true;
@@ -243,55 +282,286 @@ namespace ZhubHub
             }
         }
 
+        // ── 拖动排序 ────────────────────────────────────────────────────────
+        // 参考社区常见的 "shuffle on drag" 做法：被拖的卡片留在网格里，只用
+        // TranslateTransform 跟着鼠标走；目标格一变就把它在 Children 里换位，
+        // 其余卡片按「旧位置 → 新位置」做一次位移补间（FLIP），看起来就是被挤开的。
         private void OvHostMove(object sender, MouseEventArgs e)
         {
-            if (!_ovManage || _ovDragIndex < 0) return;
+            if (!_ovManage) return;
             var host = sender as UniformGrid;
-            if (host == null) return;
+            if (host == null || _dndCard == null) return;
             Point p = e.GetPosition(host);
-            if (!_ovDragMoved)
+            if (!_dndActive)
             {
                 if (Math.Abs(p.X - _ovDragStart.X) < 6 && Math.Abs(p.Y - _ovDragStart.Y) < 6) return;
-                _ovDragMoved = true;
+                BeginDnd(host);
             }
-            OvDragTo(host, p);
+            if (!_dndActive) return;
+            MoveDnd(host, p);
         }
 
-        // 按指针落在哪个格子实时换序；拖拽中的卡片半透明
-        private void OvDragTo(UniformGrid host, Point p)
+        // 某个格子的左上角（host 坐标）；UniformGrid 等分，直接按行列算，不受 RenderTransform 干扰
+        private Point SlotOrigin(UniformGrid host, int index)
         {
-            int rows = (host.Children.Count + 2) / 3;
+            int cols = host.Columns > 0 ? host.Columns : 3;
+            int rows = (host.Children.Count + cols - 1) / cols;
             if (rows < 1) rows = 1;
-            double cw = host.ActualWidth / 3.0;
-            double ch = host.ActualHeight / rows;
-            if (cw <= 0 || ch <= 0) return;
-            int col = (int)(p.X / cw); if (col < 0) col = 0; if (col > 2) col = 2;
-            int row = (int)(p.Y / ch); if (row < 0) row = 0; if (row > rows - 1) row = rows - 1;
-            int idx = row * 3 + col;
-            if (idx > _ovCards.Count - 1) idx = _ovCards.Count - 1;
-            if (idx < 0) idx = 0;
-            if (idx != _ovDragIndex)
+            double cw = host.ActualWidth / cols, ch = host.ActualHeight / rows;
+            if (index < 0) index = 0;
+            return new Point((index % cols) * cw, (index / cols) * ch);
+        }
+
+        private void BeginDnd(UniformGrid host)
+        {
+            var card = _dndCard;
+            if (card == null) return;
+            int at = host.Children.IndexOf(card);
+            if (at < 0) { _dndCard = null; return; }
+
+            _dndActive = true;
+            _dndOrig = at;
+            _ovDragIndex = at;
+            _ovDragMoved = true;
+            _dndBase = SlotOrigin(host, at);
+
+            _dndScale = new ScaleTransform(1, 1);
+            _dndTt = new TranslateTransform(0, 0);
+            var tg = new TransformGroup();
+            tg.Children.Add(_dndScale);
+            tg.Children.Add(_dndTt);
+            card.RenderTransformOrigin = new Point(0.5, 0.5);
+            card.RenderTransform = tg;
+            Panel.SetZIndex(card, 1000);
+            card.Opacity = 0.97;
+
+            var grow = new System.Windows.Media.Animation.DoubleAnimation(1.0, 1.045, TimeSpan.FromMilliseconds(120));
+            grow.EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+            _dndScale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+            _dndScale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+
+            var sh = new System.Windows.Media.Effects.DropShadowEffect();
+            sh.Color = Color.FromRgb(0x1F, 0x33, 0x52);
+            sh.BlurRadius = 22;
+            sh.ShadowDepth = 7;
+            sh.Direction = 270;
+            sh.Opacity = 0.24;
+            card.Effect = sh;
+        }
+
+        private void MoveDnd(UniformGrid host, Point p)
+        {
+            if (_dndCard == null || _dndTt == null) return;
+            ApplyDndOffset(p);
+
+            double cx = p.X - _dndGrab.X + _dndCard.ActualWidth / 2;
+            double cy = p.Y - _dndGrab.Y + _dndCard.ActualHeight / 2;
+            int target = NearestSlot(host, cx, cy);
+            if (target >= 0 && target != _ovDragIndex)
             {
-                var kv = _ovCards[_ovDragIndex];
-                _ovCards.RemoveAt(_ovDragIndex);
-                _ovCards.Insert(idx, kv);
-                _ovDragIndex = idx;
-                BuildOvTiles(host, IsBluetooth());
+                ReorderDnd(host, target);
+                // 换格后基准原点变了，按同一鼠标位置重新贴合，视觉上不会跳
+                ApplyDndOffset(p);
             }
-            var tb = host.Children[_ovDragIndex] as Border;
-            if (tb != null) tb.Opacity = 0.55;
+        }
+
+        private void ApplyDndOffset(Point p)
+        {
+            _dndTt.X = p.X - _dndGrab.X - _dndBase.X;
+            _dndTt.Y = p.Y - _dndGrab.Y - _dndBase.Y;
+        }
+
+        private int NearestSlot(UniformGrid host, double cx, double cy)
+        {
+            int cols = host.Columns > 0 ? host.Columns : 3;
+            int count = _ovCards.Count;
+            int rows = (host.Children.Count + cols - 1) / cols;
+            if (rows < 1) rows = 1;
+            double cw = host.ActualWidth / cols, ch = host.ActualHeight / rows;
+            int best = -1;
+            double bd = double.MaxValue;
+            for (int i = 0; i < count; i++)
+            {
+                double x = (i % cols) * cw + cw / 2;
+                double y = (i / cols) * ch + ch / 2;
+                double d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+                if (d < bd) { bd = d; best = i; }
+            }
+            return best;
+        }
+
+        // 换位：只改 Children 里的先后顺序，其余元素不重建；随后给它们补偿位移并补间到 0
+        private void ReorderDnd(UniformGrid host, int target)
+        {
+            var card = _dndCard;
+            if (card == null) return;
+            if (target < 0) target = 0;
+            if (target > _ovCards.Count - 1) target = _ovCards.Count - 1;
+            if (target == _ovDragIndex) return;
+
+            var kids = new List<FrameworkElement>();
+            var olds = new Dictionary<FrameworkElement, Point>();
+            foreach (UIElement el in host.Children)
+            {
+                var fe = el as FrameworkElement;
+                if (fe == null) continue;
+                kids.Add(fe);
+                olds[fe] = fe.TranslatePoint(new Point(0, 0), host);
+            }
+
+            host.Children.RemoveAt(_ovDragIndex);
+            host.Children.Insert(target, card);
+            var kv = _ovCards[_ovDragIndex];
+            _ovCards.RemoveAt(_ovDragIndex);
+            _ovCards.Insert(target, kv);
+            _ovDragIndex = target;
+            host.UpdateLayout();
+
+            _dndBase = SlotOrigin(host, target);
+
+            foreach (var fe in kids)
+            {
+                if (object.ReferenceEquals(fe, card)) continue;
+                Point old;
+                if (!olds.TryGetValue(fe, out old)) continue;
+                var keep = fe.RenderTransform;
+                fe.RenderTransform = null;
+                Point np = fe.TranslatePoint(new Point(0, 0), host);
+                double dx = old.X - np.X, dy = old.Y - np.Y;
+                if (Math.Abs(dx) < 0.4 && Math.Abs(dy) < 0.4)
+                {
+                    fe.RenderTransform = keep;
+                    continue;
+                }
+                var tt = new TranslateTransform(dx, dy);
+                fe.RenderTransform = tt;
+                var ax = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(230));
+                ax.EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+                var ay = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(230));
+                ay.EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+                tt.BeginAnimation(TranslateTransform.XProperty, ax);
+                tt.BeginAnimation(TranslateTransform.YProperty, ay);
+            }
+        }
+
+        // 松手：卡片吸附回当前格子，放大和投影一起收回
+        private void EndDnd(UniformGrid host)
+        {
+            var card = _dndCard;
+            if (card == null) return;
+
+            bool moved = _dndActive && _ovDragIndex >= 0 && _ovDragIndex != _dndOrig;
+            bool wasActive = _dndActive;
+            _dndCard = null;
+            _dndActive = false;
+            _ovDragIndex = -1;
+            _ovDragMoved = false;
+
+            var tt = _dndTt;
+            var scale = _dndScale;
+            _dndTt = null;
+            _dndScale = null;
+
+            if (!wasActive || tt == null || scale == null)
+            {
+                FinishDndVisual(card, scale, tt);
+                if (moved) SaveOvCards();
+                return;
+            }
+
+            var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+            var ax = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(190));
+            ax.EasingFunction = ease;
+            var ay = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(190));
+            ay.EasingFunction = ease;
+            var sx = new System.Windows.Media.Animation.DoubleAnimation(1, TimeSpan.FromMilliseconds(190));
+            sx.EasingFunction = ease;
+            var sy = new System.Windows.Media.Animation.DoubleAnimation(1, TimeSpan.FromMilliseconds(190));
+            sy.EasingFunction = ease;
+
+            ax.Completed += delegate { FinishDndVisual(card, scale, tt); };
+            tt.BeginAnimation(TranslateTransform.XProperty, ax);
+            tt.BeginAnimation(TranslateTransform.YProperty, ay);
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, sx);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, sy);
+            Panel.SetZIndex(card, 0);
+
+            if (moved) SaveOvCards();
+        }
+
+        private void FinishDndVisual(Border card, ScaleTransform scale, TranslateTransform tt)
+        {
+            if (card == null) return;
+            if (tt != null)
+            {
+                tt.BeginAnimation(TranslateTransform.XProperty, null);
+                tt.BeginAnimation(TranslateTransform.YProperty, null);
+            }
+            if (scale != null)
+            {
+                scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            }
+            card.RenderTransform = null;
+            card.Effect = null;
+            card.Opacity = 1;
         }
 
         private void OvHostUp(object sender, MouseButtonEventArgs e)
         {
-            if (_ovDragIndex < 0) return;
             var host = sender as UniformGrid;
             if (host != null) host.ReleaseMouseCapture();
-            bool moved = _ovDragMoved;
-            _ovDragIndex = -1;
-            _ovDragMoved = false;
-            if (moved) SaveOvCards();
-            if (host != null) BuildOvTiles(host, IsBluetooth());
+            if (_dndCard == null) { _ovDragIndex = -1; return; }
+            EndDnd(host);
+        }
+
+        // 自检：模拟「提起第 0 张卡 → 拖到第 target 格」，延时截图（动画中间 / 落位后）
+        public void PreviewEqDrag(string path, int target)
+        {
+            PreviewEqDrag(path, target, false);
+        }
+
+        public void PreviewEqDrag(string path, int target, bool finish)
+        {
+            // 自检模式不落盘，避免把演示用的顺序写进用户配置
+            _previewNoSave = true;
+            AppSettings.SuppressSave = true;
+            if (!_ovManage) ToggleOvManage();
+            var host = Find<UniformGrid>("eqQuick");
+            if (host == null) { File.WriteAllText(path, "no host"); return; }
+            host.UpdateLayout();
+            if (host.Children.Count < 3 || _ovCards.Count < 3) { File.WriteAllText(path, "few cards"); return; }
+
+            var card = host.Children[0] as Border;
+            if (card == null) { File.WriteAllText(path, "no card"); return; }
+            _dndCard = card;
+            _dndGrab = new Point(card.ActualWidth / 2, card.ActualHeight / 2);
+            _ovDragStart = new Point(-200, -200);
+            BeginDnd(host);
+            if (!_dndActive) { File.WriteAllText(path, "begin failed"); return; }
+
+            int to = target;
+            if (to > _ovCards.Count - 1) to = _ovCards.Count - 1;
+            if (to < 1) to = 1;
+
+            int cols = host.Columns > 0 ? host.Columns : 3;
+            int rows = (host.Children.Count + cols - 1) / cols;
+            if (rows < 1) rows = 1;
+            double cw = host.ActualWidth / cols, ch = host.ActualHeight / rows;
+            Point pc = new Point((to % cols) * cw + cw / 2, (to / cols) * ch + ch / 2 + 30);
+            MoveDnd(host, pc);
+            if (finish) EndDnd(host);
+
+            var t = new System.Windows.Threading.DispatcherTimer();
+            t.Interval = TimeSpan.FromMilliseconds(finish ? 620 : 150);
+            t.Tick += delegate
+            {
+                t.Stop();
+                try { Shots.Capture((FrameworkElement)_win.Content, path); }
+                catch (Exception ex) { try { File.WriteAllText(path, ex.Message); } catch { } }
+                ForceClose();
+            };
+            t.Start();
         }
 
         private void RemoveOvCard(int i)
@@ -568,19 +838,24 @@ namespace ZhubHub
         {
             EnsureOvCards();
             var host = Find<UniformGrid>("eqQuick");
-            if (host == null || !_ovManage) return false;
+            if (host == null) return false;
             if (from < 0 || from >= _ovCards.Count || to < 0 || to >= _ovCards.Count) return false;
-            _ovDragIndex = from;
-            _ovDragMoved = true;
-            int rows = (host.Children.Count + 2) / 3;
+            var card = host.Children[from] as Border;
+            if (card == null) return false;
+
+            _dndCard = card;
+            _dndGrab = new Point(card.ActualWidth / 2, card.ActualHeight / 2);
+            _ovDragStart = new Point(-200, -200);
+            BeginDnd(host);
+            if (!_dndActive) return false;
+
+            int cols = host.Columns > 0 ? host.Columns : 3;
+            int rows = (host.Children.Count + cols - 1) / cols;
             if (rows < 1) rows = 1;
-            double cw = host.ActualWidth / 3.0, ch = host.ActualHeight / rows;
-            OvDragTo(host, new Point((to % 3) * cw + cw / 2, (to / 3) * ch + ch / 2));
+            double cw = host.ActualWidth / cols, ch = host.ActualHeight / rows;
+            MoveDnd(host, new Point((to % cols) * cw + cw / 2, (to / cols) * ch + ch / 2));
             bool ok = _ovDragIndex == to;
-            _ovDragIndex = -1;
-            _ovDragMoved = false;
-            SaveOvCards();
-            BuildOvTiles(host, IsBluetooth());
+            EndDnd(host);
             return ok;
         }
         internal void DebugTempCustom()

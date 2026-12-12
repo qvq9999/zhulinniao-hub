@@ -196,8 +196,21 @@
               </Border>
             </StackPanel>
 
-            <TextBlock x:Name="txtRailDriver" Grid.Row="3" Text="" FontSize="10" Foreground="{StaticResource Faint}"
-                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="4,0,4,0"/>
+            <StackPanel Grid.Row="3" HorizontalAlignment="Center">
+              <Border x:Name="btnFeedback" Width="46" Height="46" CornerRadius="15" Background="#E6FFFFFF"
+                      BorderBrush="{StaticResource Line}" BorderThickness="1" Cursor="Hand" HorizontalAlignment="Center">
+                <Grid>
+                  <TextBlock x:Name="fbIcon" Text="&#xE939;" FontFamily="Segoe MDL2 Assets" FontSize="17"
+                             Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  <Ellipse x:Name="fbDot" Width="8" Height="8" Fill="{StaticResource Accent}" Visibility="Collapsed"
+                           HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,6,0"/>
+                </Grid>
+              </Border>
+              <TextBlock x:Name="fbLabel" Text="反馈" FontSize="10" Foreground="{StaticResource Muted}"
+                         HorizontalAlignment="Center" Margin="0,6,0,10"/>
+              <TextBlock x:Name="txtRailDriver" Text="" FontSize="10" Foreground="{StaticResource Faint}"
+                         HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="4,0,4,0"/>
+            </StackPanel>
           </Grid>
         </Border>
 

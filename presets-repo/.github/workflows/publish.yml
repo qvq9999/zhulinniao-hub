@@ -1,0 +1,92 @@
+name: publish-preset
+
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  publish:
+    if: startsWith(github.event.issue.title, '[preset]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse and validate
+        id: parse
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = context.payload.issue.body || '';
+            const m = body.match(/```json\s*([\s\S]*?)```/);
+            if (!m) { core.setFailed('提交内容里没有 json 代码块'); return; }
+            let p;
+            try { p = JSON.parse(m[1]); } catch (e) { core.setFailed('JSON 解析失败'); return; }
+            if (p.format !== 'zhub-eq') { core.setFailed('format 必须为 zhub-eq'); return; }
+            if (typeof p.name !== 'string' || p.name.trim().length < 1 || p.name.length > 40) { core.setFailed('名称需 1-40 字'); return; }
+            if (!Array.isArray(p.gains) || p.gains.length !== 10) { core.setFailed('gains 必须为 10 段'); return; }
+            for (const g of p.gains) {
+              if (typeof g !== 'number' || g < -20 || g > 20) { core.setFailed('增益超出 ±20 范围'); return; }
+            }
+            const id = String(p.id || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 16)
+              || require('crypto').randomBytes(4).toString('hex');
+            p.id = id;
+            p.name = p.name.trim();
+            p.author = String(p.author || '匿名').slice(0, 30);
+            p.desc = String(p.desc || '').slice(0, 120);
+            p.tags = (Array.isArray(p.tags) ? p.tags : []).slice(0, 4).map(t => String(t).slice(0, 12));
+            p.created = /^\d{4}-\d{2}-\d{2}$/.test(p.created || '') ? p.created : new Date().toISOString().slice(0, 10);
+            fs.mkdirSync('presets', { recursive: true });
+            fs.writeFileSync('presets/' + id + '.json', JSON.stringify(p));
+            const files = fs.readdirSync('presets').filter(f => f.endsWith('.json'));
+            const presets = files.map(f => JSON.parse(fs.readFileSync('presets/' + f, 'utf8')));
+            presets.sort((a, b) => String(b.created).localeCompare(String(a.created)));
+            fs.writeFileSync('index.json', JSON.stringify({ format: 'zhub-plaza', version: 1, updated: new Date().toISOString(), presets }, null, 1));
+            core.setOutput('id', id);
+            core.setOutput('pname', p.name);
+
+      - name: Commit
+        env:
+          PRESET_NAME: ${{ steps.parse.outputs.pname }}
+        run: |
+          git config user.name "zhub-preset-bot"
+          git config user.email "actions@github.com"
+          git add presets index.json
+          git commit -m "preset: ${PRESET_NAME}"
+          git push
+
+      - name: Comment and close
+        if: success()
+        uses: actions/github-script@v7
+        env:
+          PRESET_NAME: ${{ steps.parse.outputs.pname }}
+        with:
+          script: |
+            const name = process.env.PRESET_NAME;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner, repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '已发布「' + name + '」，约 1 分钟内在朱雀 Hub 配置广场可见。'
+            });
+            await github.rest.issues.update({
+              owner: context.repo.owner, repo: context.repo.repo,
+              issue_number: context.issue.number, state: 'closed'
+            });
+
+      - name: Reject on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner, repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '自动校验未通过，未收录。请从朱雀 Hub「上传我的配置」重新生成提交（格式：zhub-eq，10 段增益 ±20 内）。'
+            });
+            await github.rest.issues.update({
+              owner: context.repo.owner, repo: context.repo.repo,
+              issue_number: context.issue.number, state: 'closed'
+            });

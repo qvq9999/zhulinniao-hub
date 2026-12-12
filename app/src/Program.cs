@@ -137,6 +137,12 @@ namespace ZhubHub
             string uploadShot = null;
             string ovMgShot = null;
             string ovAddShot = null;
+            string fbShot = null;
+            string fbMode = "list";
+            string fbSecret = null;
+            string dragShot = null;
+            int dragTo = 4;
+            bool dragEnd = false;
             bool stayOpen = false;
             Size? winSize = null;
             for (int i = 0; i < args.Length - 1; i++)
@@ -156,6 +162,11 @@ namespace ZhubHub
                 if (args[i] == "--uploadshot") uploadShot = args[i + 1];
                 if (args[i] == "--ovmgshot") ovMgShot = args[i + 1];
                 if (args[i] == "--ovaddshot") ovAddShot = args[i + 1];
+                if (args[i] == "--fbshot") fbShot = args[i + 1];
+                if (args[i] == "--fbmode" && i + 1 < args.Length) fbMode = args[i + 1];
+                if (args[i] == "--fbsecret" && i + 1 < args.Length) fbSecret = args[i + 1];
+                if (args[i] == "--eqdragshot") dragShot = args[i + 1];
+                if (args[i] == "--eqdragto" && i + 1 < args.Length) int.TryParse(args[i + 1], out dragTo);
                 if (args[i] == "--stayopen") stayOpen = true;
                 if (args[i] == "--clicktest" && i + 2 < args.Length) { click = args[i + 1]; clickOut = args[i + 2]; }
                 if (args[i] == "--size" && i + 1 < args.Length) { string[] wh = args[i + 1].Split('x'); double ww, hh; if (wh.Length == 2 && double.TryParse(wh[0], out ww) && double.TryParse(wh[1], out hh)) { winSize = new Size(ww, hh); } }
@@ -163,6 +174,10 @@ namespace ZhubHub
             // 无值开关可能出现在最后一个参数，上面的循环会漏掉，这里补查
             if (args.Length > 0 && args[args.Length - 1] == "--plazademo") plazaDemo = true;
             if (args.Length > 0 && args[args.Length - 1] == "--stayopen") stayOpen = true;
+            if (args.Length > 0 && args[args.Length - 1] == "--eqdragend") dragEnd = true;
+
+            // 调试截图时用固定设备密钥，便于外部预先造数据
+            if (fbSecret != null) FbLocal.OverrideSecret = fbSecret;
 
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;
@@ -182,7 +197,7 @@ namespace ZhubHub
                 e.Handled = true;
             };
 
-            if (shot == null && dlgShot == null && trayOut == null && click == null && updShot == null && updDlShot == null && diagShot == null && nodeShot == null && bindShot == null && plazaShot == null && uploadShot == null && ovMgShot == null && ovAddShot == null && !stayOpen)
+            if (shot == null && dlgShot == null && trayOut == null && click == null && updShot == null && updDlShot == null && diagShot == null && nodeShot == null && bindShot == null && plazaShot == null && uploadShot == null && ovMgShot == null && ovAddShot == null && fbShot == null && dragShot == null && !stayOpen)
             {
                 bool created;
                 _instanceMutex = new System.Threading.Mutex(true, "ZhubHub.SingleInstance", out created);
@@ -221,6 +236,32 @@ namespace ZhubHub
                 try { XearSdk.Ensure(); } catch { }
             });
             if (click != null) ClickTest.Run(win, ui, click, clickOut);
+
+            if (fbShot != null)
+            {
+                string path = fbShot;
+                string mode = fbMode;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        ui.PreviewFeedback(path, mode);
+                    }), DispatcherPriority.ContextIdle);
+                };
+            }
+
+            if (dragShot != null)
+            {
+                string path = dragShot;
+                int to = dragTo;
+                win.Loaded += delegate
+                {
+                    win.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        ui.PreviewEqDrag(path, to, dragEnd);
+                    }), DispatcherPriority.ContextIdle);
+                };
+            }
 
             if (shot != null)
             {

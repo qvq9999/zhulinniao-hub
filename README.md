@@ -2,7 +2,7 @@
 
 **竹林鸟朱雀 ZG3 耳机的非官方第三方驱动面板**：功能与原版 `ZHUAUDIO HUB (CM002X1)` 对齐，界面重做成极简玻璃质感。音效 / 均衡器 / 麦克风参数经原版 `CmXearSDK` 下发给驱动自带 APO，**点一下即生效**，与官方面板共用同一份配置。
 
-![版本](https://img.shields.io/badge/版本-2.0.8-D83A2E) ![平台](https://img.shields.io/badge/平台-Windows%2010%2F11-5B636B) ![运行时](https://img.shields.io/badge/运行时-.NET%20Framework%204.8-512BD4) ![安装器](https://img.shields.io/badge/安装器-NSIS-2E9E6E)
+![版本](https://img.shields.io/badge/版本-2.0.9-D83A2E) ![平台](https://img.shields.io/badge/平台-Windows%2010%2F11-5B636B) ![运行时](https://img.shields.io/badge/运行时-.NET%20Framework%204.8-512BD4) ![安装器](https://img.shields.io/badge/安装器-NSIS-2E9E6E)
 
 下载：[GitHub Release](https://github.com/qvq9999/zhulinniao-hub/releases/latest) ｜ [Gitee Release（国内快）](https://gitee.com/qvq9999/zhulinniao-hub/releases/latest)
 
@@ -10,32 +10,39 @@
 
 ## 界面预览
 
-概览页：设备状态、均衡器预设卡片（可管理）、音效快捷开关、麦克风实时波纹。
+侧栏六页，同一套玻璃主题、同一套线稿图标。
+
+**概览**：设备状态、均衡器预设卡片（可管理 / 可拖动换序）、音效快捷开关、麦克风实时波纹。
 
 ![概览页](docs/screenshots/overview.png)
 
-均衡器页：10 段竖推子 + 官方预设 / 我的曲线；底部「游戏自动均衡」卡正在按前台游戏自动切换曲线。
+**音效**：6 项 Xear 耳机音效，模式与等级参数展开在卡内，滑杆拖动即写入驱动。
 
-![均衡器与游戏自动均衡](docs/screenshots/eq-game-auto.png)
+![音效页](docs/screenshots/fx.png)
 
-下载节点面板：Gitee 官方默认、GitHub 直连回退，点一下即生效。
+**均衡器**：10 段竖推子 + 官方预设 / 我的曲线，底部「游戏自动均衡」按前台游戏自动切换曲线。
 
-![下载节点](docs/screenshots/nodes.png)
+![均衡器页](docs/screenshots/eq.png)
 
-退出弹窗：收进托盘 / 退出应用，可记住选择。
+**麦克风**：输入音量、降噪强度、Xear 魔幻音效。
 
-![退出弹窗](docs/screenshots/exit-dialog.png)
+![麦克风页](docs/screenshots/mic.png)
 
-更新弹窗：玻璃壳 + 版本胶囊 + 圆角进度轨；启动自动检查发现新版本时弹出。
+**设置**：设备与驱动信息、开机自启、关闭按钮行为、下载节点、检查更新。
 
-![更新弹窗](docs/screenshots/update-dialog.png)
+![设置页](docs/screenshots/settings.png)
+
+**反馈**：免登录提交问题与建议，作者回复会显示在这里；右侧是作者登录入口。
+
+![反馈页](docs/screenshots/feedback.png)
 
 ## 功能一览
 
 ### 概览
 
 - 设备卡：名称、**2.4G / 蓝牙自动识别**、驱动版本、端点格式、设备 ID；蓝牙下显示**耳机电量**（与系统设置同源）。
-- 均衡器预设卡：官方 12 预设 + 自定义曲线快捷切换，带总开关；**管理模式**可拖拽换序、移除、添加未显示预设 / 我的曲线、导入 `.json`，上限 12 张、至少留 1 张，布局持久化。
+- 均衡器预设卡：官方 12 预设 + 自定义曲线快捷切换，带总开关；**管理模式**可移除、添加未显示预设 / 我的曲线、导入 `.json`，上限 12 张、至少留 1 张，布局持久化。
+- **拖动换序**：拖动时被拖卡片放大浮起、跟着鼠标走，其余卡片被平滑挤开让位，松手吸附回格子；每张卡左上角有拖拽把手。全程不重建卡片，不会再出现重复图标。
 - 6 个音效快捷开关（点一下开、再点关）、播放音量滑杆。
 - 麦克风卡：音量 / 静音 / **实时语音波纹**与 dB 峰值；持续无输入会提示检查开关。
 
@@ -54,10 +61,20 @@
 - 社区均衡器曲线浏览 / 搜索 / 标签筛选 / 迷你曲线预览，一键「添加到我的曲线」或「直接应用」；本地 `.json` 导入导出。
 - **零服务器**：公共仓库 [`zhulinniao-hub-presets`](https://github.com/qvq9999/zhulinniao-hub-presets) 即数据库；每次打开后台拉最新索引，断网才回退本地缓存；上传经浏览器预填 GitHub Issue（你自己的账号），仓库 Action 自动校验收录，约 1 分钟上架。软件不内置任何凭据。
 
+### 反馈中心
+
+- 侧栏左下角（版本号上方）的**独立页面**，和概览 / 音效同级切换。
+- **免登录**：首次运行在本机生成 64 位设备密钥并用 DPAPI 加密保存，不用注册、不用填密码；工单只按这台机器的密钥返还，**你看不到别人的反馈，别人也看不到你的**。
+- 分类（问题反馈 / 玩法建议 / 功能建议 / 其它）、最长 2000 字、邮箱选填（仅作者回信时用）；同一设备每小时最多 5 条。
+- 「我的反馈」列表 + 对话式详情：作者回复后状态变为已回复，可继续追问。
+- **作者处理台**：作者账号登录后可看全部工单，按状态筛选、直接回复、关闭；回复以 `qvq9999` + 朱红「作者」标签显示，与用户气泡左右区分。
+- 零自建服务器：后端用 Supabase（Postgres + 行级权限 + 边缘函数），客户端只带可公开的 publishable key，读写都经过函数与 RLS 校验，数据边界在服务端。
+
 ### 修复与设置
 
 - **修复音效**：点击自动检查驱动 / 音效通道 / 活动端点等 11 项运行条件，可视化面板一键修复；全部就绪时健康早退，不重装驱动、不重启设备。
 - 设置：开机自启动、**关闭按钮行为**（每次询问 / 收进托盘 / 退出应用，与退出弹窗「记住选择」双向联动）、下载节点、检查更新、关于（版本 / 设置路径 / 项目地址）。
+- 界面清理：按过 Tab / Alt 后不再出现 WPF 焦点虚线框。
 
 ### 更新与下载节点
 
@@ -96,7 +113,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup\build-nsis.ps1
 
 - `--selftest <txt>`：14 项硬件 / SDK / 读写链路自检（设备在位、端点、音量、静音、9 开关全链路、EQ 往返、设置往返、自启动）。
 - `--clicktest <链路> <txt>`：UI 链路验证（`min|close|eqon|nodecard|closemem|gamelink|plaza|plazareal|dialogx|ovcards|gamereal|updnow|uptodate|autonew|autoupto`）；`gamereal` 用真实前台进程端到端验证自动切换、双页高亮与退出恢复；`autonew/autoupto` 验证自动检查「有新版本弹窗 / 已最新静默」。
-- `--page 0..4`（概览 / 音效 / 均衡器 / 麦克风 / 设置）、`--shot/--exitdlg/--diagshot/--nodeshot/--bindshot/--plazashot/--uploadshot/--ovmgshot/--ovaddshot/--updshot/--upddlshot <png>`、`--updatetest/--updatedl <txt>`、`--repaircheck/--repair/--repairchild`、`--stayopen`（调试常驻）等，详见源码 `Program.cs`。
+- `--page 0..5`（概览 / 音效 / 均衡器 / 麦克风 / 设置 / 反馈）、`--shot/--exitdlg/--diagshot/--nodeshot/--bindshot/--plazashot/--uploadshot/--ovmgshot/--ovaddshot/--updshot/--upddlshot <png>`、`--fbshot <png> --fbmode list|new|detail`（反馈页）、`--eqdragshot <png> --eqdragto <n> [--eqdragend]`（概览卡片拖拽中间态 / 落位）、`--updatetest/--updatedl <txt>`、`--repaircheck/--repair/--repairchild`、`--stayopen`（调试常驻）等，详见源码 `Program.cs`。
 
 ## 目录结构
 
@@ -105,9 +122,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup\build-nsis.ps1
 ├── app/                  # WPF 源码（src/ + pages/ + assets/ + build.ps1）
 ├── app/vendor/sdk/       # 原版 SDK 放置处（CmXearSDK.dll + CEB122D4.crt，不入库）
 ├── setup/                # NSIS 安装器（nsis/installer.nsi + build-nsis.ps1，唯一打包方式）
+├── setup/supabase/       # 反馈中心后端函数与建表脚本
 ├── presets-repo/         # 配置广场公共仓库本地 staging（publish.yml + index.json）
 ├── driver/               # 耳机驱动 base / apo / ext（首次安装时注册）
-├── docs/screenshots/     # README 实机截图
+├── docs/screenshots/     # README 实机截图（侧栏六页）
 ├── repair-apo.ps1        # 修复音效脚本（安装器 / 命令行备用）
 └── 修复音效.cmd
 ```
@@ -118,10 +136,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup\build-nsis.ps1
 - **设备识别**按硬件 ID（2.4G `VID_0D8C&PID_0334`、蓝牙侧 VID/PID），不绑定序列号 / 蓝牙地址：同款其它机器一样识别；改过设备名也认，认不出才退回名字关键字与 C-Media 芯片兜底。
 - 只对本设备实际开放的通道做界面，原版未开放的空间音频、LED 等**不造假界面**。
 - 音效 / EQ / 麦克风参数与官方面板共用同一份 APO 配置，两边改互相同步。
+- 反馈内容不含账号信息，只带程序版本、系统版本与本机设备密钥；想删掉自己的反馈，在详情里留一句说明，作者处理时会一并删除。
 
 ## 更新日志
 
-**v2.0.8**（当前）：更新弹窗重做为玻璃主题（版本胶囊 / 圆角进度轨 / 胶囊按钮），「已是最新 / 检查失败」改玻璃信息小窗、移除原生 MessageBox；启动自动检查改为**有新版本才弹窗、已最新静默**，手动检查保留提示小窗。
+**v2.0.9**（当前）：新增**反馈中心**——侧栏独立页面、免登录提交（本机设备密钥 + DPAPI 加密）、只看得到自己的反馈与作者回复，作者端可筛选 / 回复 / 关闭，回复带 `qvq9999` 与「作者」标签；**概览均衡器卡片拖拽重做**——其余卡片平滑挤开让位、被拖卡片浮起跟手、松手吸附，修复拖动 / 点击后重复出现卡片的问题，每张卡新增拖拽把手；修复按 Tab / Alt 后的 WPF 焦点虚线框。
+
+**v2.0.8**：更新弹窗重做为玻璃主题（版本胶囊 / 圆角进度轨 / 胶囊按钮），「已是最新 / 检查失败」改玻璃信息小窗、移除原生 MessageBox；启动自动检查改为**有新版本才弹窗、已最新静默**，手动检查保留提示小窗。
 
 **v2.0.7**：极简玻璃主题全页统一；概览均衡器卡片管理（增删 / 拖拽 / 导入 / 12 上限）；游戏自动均衡融入均衡器页；配置广场（零服务器）；修复音效自动检查 + 可视化修复；Gitee 更新通道 + 两节点精简；退出弹窗重做 + 关闭行为设置；弹窗 X 修复、广场缓存以仓库为准。
 

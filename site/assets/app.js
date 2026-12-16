@@ -221,3 +221,101 @@
     });
   }
 })();
+
+/* v2 预览：五页界面无限横向跑马灯（点击放大预览，放大时暂停） */
+(() => {
+  const root = document.getElementById('showcase');
+  if (!root) return;
+  const track = document.getElementById('carTrack');
+  if (!track) return;
+  const originals = Array.from(track.querySelectorAll('.car-card'));
+  if (!originals.length) return;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isStatic = new URLSearchParams(location.search).has('static');
+  let modalOpen = false;
+  let idx = 0;
+
+  // 复制一组卡片，配合 -50% 位移实现无缝循环
+  originals.forEach((c) => {
+    const clone = c.cloneNode(true);
+    clone.classList.add('is-clone');
+    clone.setAttribute('aria-hidden', 'true');
+    clone.removeAttribute('tabindex');
+    clone.removeAttribute('role');
+    clone.removeAttribute('aria-label');
+    track.appendChild(clone);
+  });
+  if (isStatic) root.classList.add('is-static');
+
+  // 放大预览弹层
+  const lightbox = document.getElementById('lightbox');
+  const lbImg = document.getElementById('lbImg');
+  const lbIdx = document.getElementById('lbIdx');
+  const lbTitle = document.getElementById('lbTitle');
+  const lbDesc = document.getElementById('lbDesc');
+  const lbClose = document.getElementById('lbClose');
+
+  // 预加载全部截图，切换时不闪白
+  originals.forEach((c) => {
+    const im = c.querySelector('img');
+    if (im) { const pre = new Image(); pre.src = im.getAttribute('src'); }
+  });
+
+  function syncLightbox() {
+    const c = originals[idx];
+    if (!c) return;
+    const im = c.querySelector('img');
+    const title = c.querySelector('.car-txt b');
+    const desc = c.querySelector('.car-txt span');
+    if (im && lbImg) { lbImg.src = im.getAttribute('src'); lbImg.alt = im.alt || ''; }
+    if (lbIdx) lbIdx.textContent = `${String(idx + 1).padStart(2, '0')} / ${String(originals.length).padStart(2, '0')}`;
+    if (lbTitle && title) lbTitle.textContent = title.textContent;
+    if (lbDesc && desc) lbDesc.textContent = desc.textContent;
+  }
+  function setIdx(i) {
+    idx = (i + originals.length) % originals.length;
+    syncLightbox();
+  }
+  function openLightbox(i) {
+    if (!lightbox || modalOpen) return;
+    modalOpen = true;
+    root.classList.add('is-paused');
+    setIdx(i);
+    lightbox.hidden = false;
+    document.body.classList.add('lb-open');
+    if (lbClose) lbClose.focus();
+  }
+  function closeLightbox() {
+    if (!lightbox || !modalOpen) return;
+    modalOpen = false;
+    lightbox.hidden = true;
+    document.body.classList.remove('lb-open');
+    root.classList.remove('is-paused');
+  }
+
+  track.addEventListener('click', (e) => {
+    const card = e.target.closest('.car-card');
+    if (!card) return;
+    openLightbox(Number(card.dataset.idx) || 0);
+  });
+  originals.forEach((c, k) => {
+    c.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openLightbox(k);
+      }
+    });
+  });
+  if (lightbox) {
+    lightbox.addEventListener('click', (e) => {
+      if (e.target.closest('[data-close]')) closeLightbox();
+    });
+    if (lbClose) lbClose.addEventListener('click', closeLightbox);
+    document.addEventListener('keydown', (e) => {
+      if (!modalOpen) return;
+      if (e.key === 'Escape') { e.preventDefault(); closeLightbox(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); setIdx(idx - 1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); setIdx(idx + 1); }
+    });
+  }
+})();

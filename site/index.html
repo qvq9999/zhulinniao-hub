@@ -48,9 +48,25 @@
           <span id="downloadLabel">下载安装包</span>
           <span class="btn-meta" id="downloadMeta">NSIS · WINDOWS</span>
         </a>
-        <a class="link-u" href="#changelog"><i aria-hidden="true">↓</i> 更新说明</a>
+        <a class="link-u" id="releaseLink" href="https://gitee.com/qvq9999/zhulinniao-hub/releases" target="_blank" rel="noopener"><i aria-hidden="true">↗</i> 全部版本</a>
       </div>
-      <p class="status"><span class="dot" aria-hidden="true"></span><span id="releaseMeta">正在读取最新版本…</span></p>
+
+      <aside class="ver-card" id="changelog" aria-label="当前版本更新内容">
+        <header class="ver-head">
+          <div class="ver-id">
+            <p class="ver-kicker"><span class="dot" aria-hidden="true"></span>当前版本 · 更新内容</p>
+            <p class="v" id="notesVersion">v—</p>
+          </div>
+          <div class="ver-meta">
+            <p class="date" id="notesDate"></p>
+            <p class="sync" id="releaseMeta">正在读取最新版本…</p>
+          </div>
+        </header>
+        <div class="log-body" id="notesBody">
+          <p class="read">正在读取最新版本…</p>
+        </div>
+        <button class="log-more" id="logMore" type="button" hidden>展开全部</button>
+      </aside>
     </div>
 
     <div class="stage" id="stage">
@@ -85,31 +101,65 @@
     </div>
   </div>
 
-  <section id="interface">
+  <section id="interface" class="show-sec">
     <div class="sec-h">
       <h2>五个页面，<br />一个窗口</h2>
-      <p>左边一条导航，右边一块内容板。概览在上面，这里是另外四页——在同一个窗口里换页，窗口本身不动。</p>
+      <p>左边一条导航，右边一块内容板。点一下页面名字，就能在同一个窗口里换页，窗口本身不动。</p>
     </div>
-    <div class="gallery">
-      <figure class="frame">
-        <img src="/assets/shots/sound.png" alt="音效页：六项 Xear 音效总览，每项带模式与等级子参数" width="1200" height="780" loading="lazy" />
-        <figcaption><b>音效</b><span>六项开关 · 子参数滑杆</span></figcaption>
-      </figure>
-      <figure class="frame">
-        <img src="/assets/shots/eq.png" alt="均衡器页：十段竖推子与实时曲线、右侧官方预设、底部游戏自动均衡卡片" width="1200" height="780" loading="lazy" />
-        <figcaption><b>均衡器</b><span>十段推子 · 预设 · 按游戏切换</span></figcaption>
-      </figure>
-      <figure class="frame">
-        <img src="/assets/shots/mic.png" alt="麦克风页：输入音量与麦克风降噪强度" width="1200" height="780" loading="lazy" />
-        <figcaption><b>麦克风</b><span>输入音量 · 降噪 · 变声</span></figcaption>
-      </figure>
-      <figure class="frame">
-        <img src="/assets/shots/settings.png" alt="设置页：设备信息、开机自启与关闭按钮行为" width="1200" height="780" loading="lazy" />
-        <figcaption><b>设置</b><span>设备信息 · 自启 · 关闭行为</span></figcaption>
-      </figure>
+
+    <div class="car" id="showcase" role="region" aria-label="界面截图展示">
+      <div class="car-stage" id="carStage">
+        <span class="car-beam" aria-hidden="true"></span>
+        <div class="car-track" id="carTrack">
+          <article class="car-card" data-idx="0" role="button" tabindex="0" aria-label="放大查看：概览">
+            <figure class="car-shot">
+              <img src="/assets/shots/overview.png" alt="概览页：设备状态、均衡器直推、六项音效开关与音量卡片" width="1200" height="780" draggable="false" />
+            </figure>
+            <div class="car-meta">
+              <span class="car-idx">01</span>
+              <div class="car-txt"><div class="car-head"><b>概览</b><span class="car-eq" aria-hidden="true"><i></i><i></i><i></i></span></div><span>设备状态 · 音效开关 · 音量</span></div>
+            </div>
+          </article>
+          <article class="car-card" data-idx="1" role="button" tabindex="0" aria-label="放大查看：音效">
+            <figure class="car-shot">
+              <img src="/assets/shots/sound.png" alt="音效页：六项 Xear 音效总览，每项带模式与等级子参数" width="1200" height="780" draggable="false" />
+            </figure>
+            <div class="car-meta">
+              <span class="car-idx">02</span>
+              <div class="car-txt"><div class="car-head"><b>音效</b><span class="car-eq" aria-hidden="true"><i></i><i></i><i></i></span></div><span>六项开关 · 子参数滑杆</span></div>
+            </div>
+          </article>
+          <article class="car-card" data-idx="2" role="button" tabindex="0" aria-label="放大查看：均衡器">
+            <figure class="car-shot">
+              <img src="/assets/shots/eq.png" alt="均衡器页：十段竖推子与实时曲线、右侧官方预设、底部游戏自动均衡卡片" width="1200" height="780" draggable="false" />
+            </figure>
+            <div class="car-meta">
+              <span class="car-idx">03</span>
+              <div class="car-txt"><div class="car-head"><b>均衡器</b><span class="car-eq" aria-hidden="true"><i></i><i></i><i></i></span></div><span>十段推子 · 预设 · 按游戏切换</span></div>
+            </div>
+          </article>
+          <article class="car-card" data-idx="3" role="button" tabindex="0" aria-label="放大查看：麦克风">
+            <figure class="car-shot">
+              <img src="/assets/shots/mic.png" alt="麦克风页：输入音量与麦克风降噪强度" width="1200" height="780" draggable="false" />
+            </figure>
+            <div class="car-meta">
+              <span class="car-idx">04</span>
+              <div class="car-txt"><div class="car-head"><b>麦克风</b><span class="car-eq" aria-hidden="true"><i></i><i></i><i></i></span></div><span>输入音量 · 降噪 · 变声</span></div>
+            </div>
+          </article>
+          <article class="car-card" data-idx="4" role="button" tabindex="0" aria-label="放大查看：设置">
+            <figure class="car-shot">
+              <img src="/assets/shots/settings.png" alt="设置页：设备信息、开机自启与关闭按钮行为" width="1200" height="780" draggable="false" />
+            </figure>
+            <div class="car-meta">
+              <span class="car-idx">05</span>
+              <div class="car-txt"><div class="car-head"><b>设置</b><span class="car-eq" aria-hidden="true"><i></i><i></i><i></i></span></div><span>设备信息 · 自启 · 关闭行为</span></div>
+            </div>
+          </article>
+        </div>
+      </div>
     </div>
   </section>
-
   <section class="statement">
     <p>改一个参数，声音当场就变。<em>参数落在驱动里，不在界面上。</em></p>
   </section>
@@ -127,20 +177,6 @@
       <div class="row"><dt>配置广场</dt><dd>社区曲线浏览、搜索、标签筛选，一键添加或直接应用。公共仓库就是数据库，断网回退本地缓存。</dd></div>
       <div class="row"><dt>一键修复音效</dt><dd>十一项运行条件可视化自检，缺哪项修哪项；全部就绪时直接退出，不重装驱动、不重启设备。</dd></div>
     </dl>
-  </section>
-
-  <section id="changelog" class="log">
-    <div class="log-rail">
-      <p class="v" id="notesVersion">v—</p>
-      <p class="date" id="notesDate"></p>
-      <a class="link-u log-all" id="releaseLink" href="https://gitee.com/qvq9999/zhulinniao-hub/releases" target="_blank" rel="noopener"><i aria-hidden="true">↗</i> 全部版本</a>
-    </div>
-    <div class="log-main">
-      <div class="log-body" id="notesBody">
-        <p class="read">正在读取最新版本…</p>
-      </div>
-      <button class="log-more" id="logMore" type="button" hidden>展开全部</button>
-    </div>
   </section>
 
   <section id="install">
@@ -172,5 +208,21 @@
 </footer>
 
 <script src="/assets/app.js" defer></script>
+
+  <!-- 界面大图预览弹层 -->
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="界面大图预览">
+    <div class="lb-backdrop" data-close></div>
+    <figure class="lb-card" role="document">
+      <button class="lb-close" type="button" id="lbClose" aria-label="关闭预览">
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+      <div class="lb-shot"><img id="lbImg" src="" alt="" /></div>
+      <figcaption class="lb-cap">
+        <span class="lb-idx" id="lbIdx">03 / 05</span>
+        <b id="lbTitle">均衡器</b>
+        <span id="lbDesc">十段推子 · 预设 · 按游戏切换</span>
+      </figcaption>
+    </figure>
+  </div>
 </body>
 </html>

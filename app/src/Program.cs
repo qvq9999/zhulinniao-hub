@@ -42,19 +42,37 @@ namespace ZhubHub
                 }
                 if (args[i] == "--repairchild" && i + 2 < args.Length)
                 {
-                    RepairEngine.RunChild(args[i + 1], args[i + 2]);
+                    string res = i + 3 < args.Length ? args[i + 3] : null;
+                    RepairEngine.RunChild(args[i + 1], args[i + 2], res);
                     return;
                 }
                 if (args[i] == "--repaircheck" && i + 1 < args.Length)
                 {
-                    // 原生快速检测（安装器用，替代 powershell）：绑定+活动端点就绪则写标记并 exit 0
-                    bool ready = FxStore.HasRealBinding() && RepairEngine.ActiveEndpointReady();
+                    // 原生完整检测（安装器用）：APO 组件、设备/端点绑定、录音端点，并在管理员下用静音探针核验 audiodg 已加载 CmApoIce.dll
+                    bool ready = RepairEngine.IsReadyForCheck();
                     if (ready) { try { System.IO.File.WriteAllText(args[i + 1], "ok"); } catch { } }
                     Environment.Exit(ready ? 0 : 1);
                 }
+                if (args[i] == "--apocheck" && i + 1 < args.Length)
+                {
+                    // 诊断入口：输出逐项音效健康状态（含静音探针核验 audiodg）
+                    ApoHealthReport hr = ApoHealth.Evaluate(true);
+                    var hsb = new System.Text.StringBuilder();
+                    hsb.AppendLine("present=" + hr.Present + "  inst=" + hr.PresentInstance);
+                    hsb.AppendLine("deviceNodeBound=" + hr.DeviceNodeBound + "  boundInstance=" + hr.BoundInstance);
+                    hsb.AppendLine("componentBound=" + hr.ComponentBound + "  component=" + hr.ComponentInstance);
+                    hsb.AppendLine("componentDll=" + hr.ComponentDll);
+                    hsb.AppendLine("renderEndpoint=" + hr.RenderEndpoint + "  id=" + hr.RenderEndpointId + "  problem=" + hr.RenderProblem);
+                    hsb.AppendLine("captureActivePresent=" + hr.CaptureActivePresent + "  captureEndpoint=" + hr.CaptureEndpoint + "  problem=" + hr.CaptureProblem);
+                    hsb.AppendLine("audiodgChecked=" + hr.AudiodgChecked + "  audiodgLoaded=" + hr.AudiodgLoaded + "  detail=" + hr.AudiodgDetail);
+                    hsb.AppendLine("structural=" + hr.StructuralReady + "  renderReady=" + hr.RenderReady + "  micReady=" + hr.MicReady + "  allReady=" + hr.AllReady);
+                    try { System.IO.File.WriteAllText(args[i + 1], hsb.ToString(), System.Text.Encoding.UTF8); } catch { }
+                    return;
+                }
                 if (args[i] == "--repair" && i + 2 < args.Length)
                 {
-                    RepairEngine.RunChild(args[i + 1], args[i + 2]);
+                    string res = i + 3 < args.Length ? args[i + 3] : null;
+                    RepairEngine.RunChild(args[i + 1], args[i + 2], res);
                     return;
                 }
                 if (args[i] == "--linkdump" && i + 1 < args.Length)

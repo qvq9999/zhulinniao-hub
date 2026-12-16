@@ -2758,12 +2758,12 @@ namespace ZhubHub
             }
 
             ReloadFx();
-            bool bound = _fxCap != null && _fxCap.Bound;
+            bool bound = ApoHealth.Evaluate(false).MicReady;
             if (fxText != null)
                 fxText.Text = btMic
                     ? "蓝牙模式下麦克风走 HFP 免提通道，这里的降噪/音效开关不生效；音量与静音仍可正常调节。"
                     : (bound
-                        ? "录音端点的音效通道已绑定，下面的开关直接作用在麦克风上。"
+                        ? "录音端点的音效通道已绑定并生效（指向在位音效组件），下面的开关直接作用在麦克风上。"
                         : "录音端点未绑定音效通道，下面的开关暂时不会生效，可先点顶栏的「修复音效」。");
 
             if (fxCount != null)
@@ -2826,8 +2826,8 @@ namespace ZhubHub
             if (fmt != null) fmt.Text = (_audio != null && _audio.IsAlive) ? _audio.ChannelCount + " 声道" : "—";
             if (apo != null)
                 apo.Text = bt ? "蓝牙下不可用"
-                    : ((_device != null && _device.ApoBound) ? "已绑定"
-                        : ((_device != null && _device.ApoInstalled) ? "未绑定" : "未安装"));
+                    : ((_device != null && _device.ApoBound) ? "已生效"
+                        : ((_device != null && _device.ApoInstalled) ? "未生效" : "未安装"));
 
             if (rowBattery != null) rowBattery.Visibility = bt ? Visibility.Visible : Visibility.Collapsed;
             if (battery != null && bt)

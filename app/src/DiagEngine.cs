@@ -34,6 +34,8 @@ namespace ZhubHub
         public static List<DiagItem> Check(string drvDir, string baseDir)
         {
             var items = new List<DiagItem>();
+            // 统一做一次真实状态判定（管理员权限下会顺带播 0.3 秒静音，核验 audiodg 是否真正加载了 CmApoIce.dll）
+            ApoHealthReport apoHealth = ApoHealth.Evaluate(true);
 
             // 1) 驱动包文件
             {
@@ -92,16 +94,20 @@ namespace ZhubHub
                 var it = new DiagItem();
                 it.Key = "apo";
                 it.Title = "驱动组件注册";
-                bool apo = RepairEngine.TestApo();
-                if (apo)
+                if (apoHealth.ComponentBound && apoHealth.ComponentDll)
                 {
                     it.State = 0;
-                    it.Detail = "C-Media 音效组件已注册到系统。";
+                    it.Detail = "C-Media 音效组件已在位并绑定 APO 类，System32\\drivers\\CmApoIce.dll 已落地。";
                 }
                 else
                 {
                     it.State = 2;
-                    it.Detail = "系统里没有注册音效组件，音效与均衡器都不会生效。";
+                    if (!apoHealth.ComponentBound && !apoHealth.ComponentDll)
+                        it.Detail = "SWD\\DRIVERENUM 下没有在位的 APO 音效组件节点，CmApoIce.dll 也缺失，音效与均衡器不会生效。";
+                    else if (!apoHealth.ComponentBound)
+                        it.Detail = "SWD\\DRIVERENUM 下没有在位的 APO 音效组件节点（驱动卸载后组件掉了），音效与均衡器不会生效。";
+                    else
+                        it.Detail = "System32\\drivers\\CmApoIce.dll 缺失，音频引擎无法加载音效组件。";
                     it.FixId = "driver";
                     it.FixLabel = "修复";
                 }
@@ -134,16 +140,20 @@ namespace ZhubHub
                 var it = new DiagItem();
                 it.Key = "bind";
                 it.Title = "耳机设备挂载音效";
-                bool bind = FxStore.HasRealBinding();
-                if (bind)
+                if (!apoHealth.Present)
+                {
+                    it.State = 1;
+                    it.Detail = "当前没有在位的耳机，无法检查设备节点的音效绑定。";
+                }
+                else if (apoHealth.DeviceNodeBound)
                 {
                     it.State = 0;
-                    it.Detail = "耳机设备节点已挂载 C-Media 音效。";
+                    it.Detail = "当前在位的耳机设备节点已绑定 C-Media 音效（不是旧端口残留节点）。";
                 }
                 else
                 {
                     it.State = 2;
-                    it.Detail = "设备节点没挂上音效，参数写不进去。";
+                    it.Detail = "当前在位的耳机设备节点没有绑定到 C-Media 音效（绑定可能残留在旧实例上），参数写不进去。";
                     it.FixId = "driver";
                     it.FixLabel = "修复";
                 }
@@ -155,16 +165,72 @@ namespace ZhubHub
                 var it = new DiagItem();
                 it.Key = "endpoint";
                 it.Title = "播放端点音效通道";
-                bool act = RepairEngine.ActiveEndpointReady();
-                if (act)
+                if (apoHealth.RenderEndpoint)
                 {
                     it.State = 0;
-                    it.Detail = "当前播放端点已启用音效通道。";
+                    it.Detail = "活动播放端点已挂载 SFX / MFX，并指向当前在位的 APO 音效组件。";
                 }
                 else
                 {
                     it.State = 2;
-                    it.Detail = "当前播放端点没有启用音效通道，开关点了不生效。";
+                    it.Detail = "播放端点音效通道未生效：" + (apoHealth.RenderProblem ?? "未找到活动的耳机播放端点") + "。";
+                    it.FixId = "driver";
+                    it.FixLabel = "修复";
+                }
+                items.Add(it);
+            }
+
+            // 6.5) 音频引擎是否真正加载了 APO（管理员权限下核验）
+            {
+                var it = new DiagItem();
+                it.Key = "audiodg";
+                it.Title = "音频引擎加载";
+                if (apoHealth.AudiodgChecked && apoHealth.AudiodgLoaded)
+                {
+                    it.State = 0;
+                    it.Detail = "音频引擎 audiodg 已加载 CmApoIce.dll，音效正在生效。";
+                }
+                else if (apoHealth.AudiodgChecked && !apoHealth.AudiodgLoaded)
+                {
+                    it.State = 2;
+                    it.Detail = "音频引擎 audiodg 正在运行但没有加载 CmApoIce.dll，音效当前不会生效。";
+                    it.FixId = "driver";
+                    it.FixLabel = "修复";
+                }
+                else if (!FxStore.IsElevated())
+                {
+                    it.State = apoHealth.StructuralReady ? 0 : 1;
+                    it.Detail = apoHealth.StructuralReady
+                        ? "非管理员运行，无法核验音频引擎模块；绑定检查已通过（以管理员运行修复或安装器检查时会核验 audiodg）。"
+                        : "非管理员运行，无法核验音频引擎模块；请先修好上面未通过的项。";
+                }
+                else
+                {
+                    it.State = 0;
+                    it.Detail = apoHealth.AudiodgDetail + "；播放声音时会自动加载音效组件。";
+                }
+                items.Add(it);
+            }
+
+            // 6.6) 录音端点音效通道（麦克风启用时）
+            {
+                var it = new DiagItem();
+                it.Key = "capture";
+                it.Title = "录音端点音效通道";
+                if (!apoHealth.CaptureActivePresent)
+                {
+                    it.State = 0;
+                    it.Detail = "未检测到活动的耳机录音端点（麦克风未启用或不支持），跳过。";
+                }
+                else if (apoHealth.CaptureEndpoint)
+                {
+                    it.State = 0;
+                    it.Detail = "活动录音端点已挂载 MFX，并指向当前在位的 APO 音效组件，麦克风音效可用。";
+                }
+                else
+                {
+                    it.State = 2;
+                    it.Detail = "录音端点音效通道未生效：" + (apoHealth.CaptureProblem ?? "录音端点未绑定音效") + "。";
                     it.FixId = "driver";
                     it.FixLabel = "修复";
                 }

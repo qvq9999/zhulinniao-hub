@@ -2,7 +2,7 @@
 
 **竹林鸟朱雀 ZG3 耳机的非官方第三方驱动面板**：功能与原版 `ZHUAUDIO HUB (CM002X1)` 对齐，界面重做成极简玻璃质感。音效 / 均衡器 / 麦克风参数经原版 `CmXearSDK` 下发给驱动自带 APO，**点一下即生效**，与官方面板共用同一份配置。
 
-![版本](https://img.shields.io/badge/版本-2.0.9-D83A2E) ![平台](https://img.shields.io/badge/平台-Windows%2010%2F11-5B636B) ![运行时](https://img.shields.io/badge/运行时-.NET%20Framework%204.8-512BD4) ![安装器](https://img.shields.io/badge/安装器-NSIS-2E9E6E)
+![版本](https://img.shields.io/badge/版本-2.0.10-D83A2E) ![平台](https://img.shields.io/badge/平台-Windows%2010%2F11-5B636B) ![运行时](https://img.shields.io/badge/运行时-.NET%20Framework%204.8-512BD4) ![安装器](https://img.shields.io/badge/安装器-NSIS-2E9E6E)
 
 下载：[GitHub Release](https://github.com/qvq9999/zhulinniao-hub/releases/latest) ｜ [Gitee Release（国内快）](https://gitee.com/qvq9999/zhulinniao-hub/releases/latest)
 
@@ -140,7 +140,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup\build-nsis.ps1
 
 ## 更新日志
 
-**v2.0.9**（当前）：新增**反馈中心**——侧栏独立页面、免登录提交（本机设备密钥 + DPAPI 加密）、只看得到自己的反馈与作者回复，作者端可筛选 / 回复 / 关闭，回复带 `qvq9999` 与「作者」标签；**概览均衡器卡片拖拽重做**——其余卡片平滑挤开让位、被拖卡片浮起跟手、松手吸附，修复拖动 / 点击后重复出现卡片的问题，每张卡新增拖拽把手；修复按 Tab / Alt 后的 WPF 焦点虚线框。
+**v2.0.10**（当前）：修复卸载驱动 / 重装软件后音效与均衡器全部无效的问题——①修复引擎改为实时枚举当前在位的耳机 USB 实例，不再写死实例 ID；②修复引擎补上 `CM002X1_APO.inf /install` 步骤，重建驱动重装后丢失的 APO 组件节点（`CmApoIce.dll` 重新被 audiodg 加载）；③就绪检测 / 音效状态改为校验 APO 组件节点与 `System32\drivers\CmApoIce.dll` 真实在位，不再被注册表残留键误判；④安装器校验修复结果，失败时明确提示；⑤端点选择优先活动的耳机端点（避免读写落到失效旧端点）；⑥音效状态检查改为逐项真实核对：当前在位耳机设备节点的 FX 绑定、在位且绑定 APO 类的 CMAPO 组件节点、`System32\drivers\CmApoIce.dll`、活动播放/录音端点 `FxProperties` 指向的组件实例必须是在位节点（不再被残留绑定/残留端点误判），管理员权限下还会播放 0.3 秒静音强制建立音频管线，核验 `audiodg` 真正加载了 `CmApoIce.dll`，未加载时修复流程自动重启音频服务兜底；诊断页新增「音频引擎加载」「录音端点音效通道」，麦克风页绑定状态同步改为强校验；⑦安装器启动时自动识别旧版本所在目录（注册表 32/64 位视图的 InstallDir / 卸载项 InstallLocation、常见安装位置、固定盘符下的 ZhubHub 便携目录），默认选中旧安装目录进行原位覆盖替换，命令行用 `/D=` 显式指定目录时仍以指定目录为准。
+
+**v2.0.9**：新增**反馈中心**——侧栏独立页面、免登录提交（本机设备密钥 + DPAPI 加密）、只看得到自己的反馈与作者回复，作者端可筛选 / 回复 / 关闭，回复带 `qvq9999` 与「作者」标签；**概览均衡器卡片拖拽重做**——其余卡片平滑挤开让位、被拖卡片浮起跟手、松手吸附，修复拖动 / 点击后重复出现卡片的问题，每张卡新增拖拽把手；修复按 Tab / Alt 后的 WPF 焦点虚线框。
 
 **v2.0.8**：更新弹窗重做为玻璃主题（版本胶囊 / 圆角进度轨 / 胶囊按钮），「已是最新 / 检查失败」改玻璃信息小窗、移除原生 MessageBox；启动自动检查改为**有新版本才弹窗、已最新静默**，手动检查保留提示小窗。
 

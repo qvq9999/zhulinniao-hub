@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -65,7 +66,9 @@ namespace ZhubHub
         /// <summary>true = 录音（麦克风）端点，false = 播放（耳机）端点。</summary>
         public bool Capture;
 
-        /// <summary>自动找到挂了 C-Media 音效的端点。</summary>
+        /// <summary>自动找到挂了 C-Media 音效的耳机端点。</summary>
+        /// 同一设备重枚举/换 USB 口后会留下已失效的旧端点（DeviceState != 1），其 FxProperties 里可能仍残留音效上下文；
+        /// 所以这里按「活动端点优先、耳机硬件 ID 优先」挑，不能直接取注册表顺序里的第一个。
         public static FxStore Open(bool capture)
         {
             var s = new FxStore();
@@ -73,6 +76,8 @@ namespace ZhubHub
             string root = capture ? FxKeys.CaptureRoot : FxKeys.RenderRoot;
             string probe = capture ? FxKeys.CtxMFX : FxKeys.CtxSFX;
 
+            FxStore best = null;
+            int bestScore = -1;
             try
             {
                 using (RegistryKey k = Registry.LocalMachine.OpenSubKey(root))
@@ -80,16 +85,101 @@ namespace ZhubHub
                     if (k == null) return s;
                     foreach (string sub in k.GetSubKeyNames())
                     {
-                        using (RegistryKey fx = k.OpenSubKey(sub + "\\FxProperties"))
+                        int score;
+                        using (RegistryKey ep = k.OpenSubKey(sub))
                         {
-                            if (fx == null) continue;
-                            using (RegistryKey ctx = fx.OpenSubKey(probe))
+                            if (ep == null) continue;
+                            using (RegistryKey fx = ep.OpenSubKey("FxProperties"))
                             {
-                                if (ctx == null) continue;
-                                s.EndpointGuid = sub;
-                                s.EndpointId = (capture ? "{0.0.1.00000000}." : "{0.0.0.00000000}.") + sub;
-                                s.Bound = true;
-                                return s;
+                                if (fx == null) continue;
+                                using (RegistryKey ctx = fx.OpenSubKey(probe))
+                                {
+                                    if (ctx == null) continue;
+                                }
+                            }
+                            object st = ep.GetValue("DeviceState");
+                            bool active = st is int && (int)st == 1;
+                            score = active ? 4 : 0;
+                        }
+                        string inst = EndpointInstanceOf(root, sub);
+                        if (!string.IsNullOrEmpty(inst) &&
+                            inst.IndexOf("VID_0D8C&PID_0334", StringComparison.OrdinalIgnoreCase) >= 0) score += 2;
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            best = new FxStore();
+                            best.Capture = capture;
+                            best.EndpointGuid = sub;
+                            best.EndpointId = (capture ? "{0.0.1.00000000}." : "{0.0.0.00000000}.") + sub;
+                            best.Bound = true;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return best ?? s;
+        }
+
+        // ---------- 设备实例 / 端点归属 ----------
+
+        public const string EndpointInstanceValue = "{b3f8fa53-0004-438e-9003-51a46e139bfc},2";
+
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+        private static extern int CM_Locate_DevNodeW(out uint devInst, string deviceID, uint flags);
+
+        /// <summary>读取某个 MMDevices 端点背后挂的设备实例 ID（去掉 "{n}." 前缀）。</summary>
+        public static string EndpointInstanceOf(string root, string guidSub)
+        {
+            try
+            {
+                using (RegistryKey p = Registry.LocalMachine.OpenSubKey(root + "\\" + guidSub + "\\Properties"))
+                {
+                    if (p == null) return null;
+                    string s = p.GetValue(EndpointInstanceValue) as string;
+                    if (string.IsNullOrEmpty(s)) return null;
+                    if (s[0] == '{')
+                    {
+                        int dot = s.IndexOf("}.");
+                        if (dot > 0) s = s.Substring(dot + 2);
+                    }
+                    return s;
+                }
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// 动态找出当前在位的耳机 USB 音频接口实例（USB\VID_0D8C&amp;PID_0334&amp;MI_00\...）。
+        /// 实例 ID 里的 "6&amp;xxxx&amp;0&amp;0000" 随主机/USB 口变化，绝不能写死某一台机器上的值。
+        /// 耳机未连接或已移除时返回 null。
+        /// </summary>
+        public static string FindPresentDeviceInstanceId()
+        {
+            try
+            {
+                using (RegistryKey usb = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\USB"))
+                {
+                    if (usb == null) return null;
+                    foreach (string key in usb.GetSubKeyNames())
+                    {
+                        if (!key.StartsWith("VID_0D8C&PID_0334&MI_00", StringComparison.OrdinalIgnoreCase)) continue;
+                        using (RegistryKey k = usb.OpenSubKey(key))
+                        {
+                            if (k == null) continue;
+                            foreach (string inst in k.GetSubKeyNames())
+                            {
+                                using (RegistryKey ik = k.OpenSubKey(inst))
+                                {
+                                    if (ik == null) continue;
+                                    object flags = ik.GetValue("ConfigFlags");
+                                    if (flags is int && ((int)flags & 0x1) != 0) continue; // 已禁用
+                                }
+                                string id = "USB\\" + key + "\\" + inst;
+                                uint devInst;
+                                // 0 = CM_LOCATE_DEVNODE_NORMAL，只在设备当前在位时成功
+                                if (CM_Locate_DevNodeW(out devInst, id, 0) == 0) return id;
                             }
                         }
                     }
@@ -98,7 +188,7 @@ namespace ZhubHub
             catch
             {
             }
-            return s;
+            return null;
         }
 
         private string FxPath
@@ -146,10 +236,10 @@ namespace ZhubHub
             return null;
         }
 
-        /// <summary>音效是否真正绑到了耳机设备上（设备节点的 FX\0 里有 C-Media SFX CLSID）。</summary>
+        /// <summary>音效是否真正绑到了当前在位的耳机设备上（设备节点 FX\0 里有 C-Media SFX，且实例就是当前在位实例）。</summary>
         public static bool HasRealBinding()
         {
-            return FindDeviceInstanceId() != null;
+            return ApoHealth.Evaluate(false).DeviceNodeBound;
         }
 
         public static bool IsElevated()

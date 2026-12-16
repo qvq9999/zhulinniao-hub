@@ -11,7 +11,8 @@ namespace ZhubHub
         public bool Unknown;       // 探测本身失败（WMI 异常等）：界面应保持上次状态，不要当成「未连接」
         public string Name = "未检测到耳机";
         public string InstanceId = "";
-        public bool ApoBound;      // 端点已绑定音效通道
+        public bool ApoBound;      // 播放音效真实生效（端点绑定到在位 APO 组件 + 音频引擎已加载/未发现异常）
+        public bool MicApoBound;   // 麦克风音效真实生效
         public bool ApoInstalled;  // 本机存在 C-Media 音效组件
         public string DriverVersion = "—";
 
@@ -133,10 +134,12 @@ namespace ZhubHub
             {
             }
 
-            // 2) 音效通道是否已绑定（看设备节点 #GlobalTopo 下是否真写入了 C-Media SFX）
+            // 2) 音效通道是否真实生效（设备节点绑定 + 在位 APO 组件 + 端点指向在位组件 + DLL 落地）
             try
             {
-                snap.ApoBound = FxStore.HasRealBinding();
+                ApoHealthReport hr = ApoHealth.Evaluate(false);
+                snap.ApoBound = hr.RenderReady;
+                snap.MicApoBound = hr.MicReady;
             }
             catch
             {
@@ -276,23 +279,28 @@ namespace ZhubHub
         {
             // WMI 的 Win32_PnPSignedDriver 有缓存，换驱动后仍报旧值；
             // 直接看设备实例的 Driver 指向，再到类键里读 DriverVersion 才是当前值。
+            // 设备实例 ID 随主机/USB 口变化，必须实时枚举，不能写死。
             try
             {
-                const string inst = @"SYSTEM\CurrentControlSet\Enum\USB\VID_0D8C&PID_0334&MI_00\6&2d7ffe23&0&0000";
-                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(inst))
+                string inst = FxStore.FindPresentDeviceInstanceId();
+                if (!string.IsNullOrEmpty(inst))
                 {
-                    if (k != null)
+                    using (RegistryKey k = Registry.LocalMachine.OpenSubKey(
+                        @"SYSTEM\CurrentControlSet\Enum\" + inst))
                     {
-                        string drv = k.GetValue("Driver") as string;
-                        if (!string.IsNullOrEmpty(drv))
+                        if (k != null)
                         {
-                            using (RegistryKey ck = Registry.LocalMachine.OpenSubKey(
-                                @"SYSTEM\CurrentControlSet\Control\Class\" + drv))
+                            string drv = k.GetValue("Driver") as string;
+                            if (!string.IsNullOrEmpty(drv))
                             {
-                                if (ck != null)
+                                using (RegistryKey ck = Registry.LocalMachine.OpenSubKey(
+                                    @"SYSTEM\CurrentControlSet\Control\Class\" + drv))
                                 {
-                                    string v = ck.GetValue("DriverVersion") as string;
-                                    if (!string.IsNullOrEmpty(v)) return v;
+                                    if (ck != null)
+                                    {
+                                        string v = ck.GetValue("DriverVersion") as string;
+                                        if (!string.IsNullOrEmpty(v)) return v;
+                                    }
                                 }
                             }
                         }

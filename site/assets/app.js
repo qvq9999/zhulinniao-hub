@@ -122,27 +122,7 @@
     releaseLink.href = REPO_PAGE;
   }
 
-  const CACHE_KEY = 'zhubhub:release:v1';
   let lastData = null;
-
-  function readCache() {
-    try {
-      const raw = localStorage.getItem(CACHE_KEY);
-      if (!raw) return null;
-      const data = JSON.parse(raw);
-      return data && data.ok && data.version ? data : null;
-    } catch {
-      return null;
-    }
-  }
-
-  function writeCache(data) {
-    try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify(data));
-    } catch {
-      /* 隐私模式或配额满：忽略，不影响展示 */
-    }
-  }
 
   // 只有版本相关内容变了才重新渲染，避免轮询把「展开全部」重置、打断阅读
   function sameRelease(a, b) {
@@ -166,7 +146,6 @@
       if (!res.ok) throw new Error(String(res.status));
       const data = await res.json();
       if (!data || !data.ok || !data.version) throw new Error('bad payload');
-      writeCache(data);
       if (lastData && sameRelease(lastData, data)) return;
       lastData = data;
       render(data);
@@ -200,12 +179,7 @@
     });
   }
 
-  // 先用上次成功的结果秒开，再后台请求最新版本
-  const cached = readCache();
-  if (cached) {
-    lastData = cached;
-    try { render(cached); } catch { lastData = null; }
-  }
+  // 不做本地缓存占位：每次都直接取接口返回的最新版本（接口自身有 60 秒边缘缓存）
   load();
 
   // 每 60 秒查一次；标签页在后台时不查，切回来立即查

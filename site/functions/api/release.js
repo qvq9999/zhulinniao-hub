@@ -9,8 +9,8 @@
  * 下载直链固定指向国内的 Gitee；安装包大小用 GitHub 的 HEAD 取（约 0.7 秒）。
  *
  * 缓存：边缘缓存长期保存（不按 max-age 过期），改由 x-cached-at 判断新鲜度：
- *   - 10 分钟内：直接返回缓存。
- *   - 超过 10 分钟：先返回旧值，后台异步刷新（stale-while-revalidate），用户永远不等上游。
+ *   - 60 秒内：直接返回缓存。
+ *   - 超过 60 秒：同步拉一次最新的再返回（不返回旧值）；拉取失败时才退回旧缓存兜底。
  *   - 缓存为空（冷启动）：同步拉一次，正常 2 秒内返回。
  *
  * 环境变量：
@@ -21,7 +21,7 @@
 
 const REPO = 'qvq9999/zhulinniao-hub';
 const ASSET_NAME = 'ZhubHub-Setup.exe';
-const FRESH_MS = 10 * 60 * 1000; // 缓存新鲜期：10 分钟
+const FRESH_MS = 60 * 1000; // 缓存新鲜期：60 秒（与前端轮询间隔一致）
 const GH_TIMEOUT_MS = 5000; // GitHub API / HEAD 超时
 const ATOM_TIMEOUT_MS = 8000; // GitHub atom 超时
 const GITEE_TIMEOUT_MS = 20000; // Gitee 兜底超时
@@ -234,23 +234,6 @@ function cachedResponse(payload) {
   });
 }
 
-let inflight = null; // 同一 isolate 内合并后台刷新
-
-function refreshInBackground(cache, cacheKey, env, waitUntil) {
-  if (inflight) return;
-  inflight = (async () => {
-    try {
-      const payload = await fetchLatest(env);
-      await cache.put(cacheKey, cachedResponse(payload));
-    } catch {
-      /* 刷新失败：保留旧缓存，下一次请求再试 */
-    } finally {
-      inflight = null;
-    }
-  })();
-  waitUntil(inflight);
-}
-
 export async function onRequestGet({ request, env, waitUntil }) {
   const url = new URL(request.url);
   const force =
@@ -264,22 +247,22 @@ export async function onRequestGet({ request, env, waitUntil }) {
   if (!force) {
     const hit = await cache.match(cacheKey);
     if (hit) {
-      const body = await hit.text();
       const cachedAt = Number(hit.headers.get('x-cached-at') || 0);
-      if (!cachedAt || Date.now() - cachedAt > FRESH_MS) {
-        refreshInBackground(cache, cacheKey, env, waitUntil);
+      if (cachedAt && Date.now() - cachedAt <= FRESH_MS) {
+        // 还在新鲜期内：直接返回
+        return new Response(await hit.text(), { status: 200, headers: responseHeaders() });
       }
-      return new Response(body, { status: 200, headers: responseHeaders() });
+      // 已过期：不返回旧值，走下面同步拉最新
     }
   }
 
-  // 冷启动，或 WebHook 强制刷新：同步拉一次
+  // 冷启动、缓存过期，或 WebHook 强制刷新：同步拉一次最新的
   try {
     const payload = await fetchLatest(env);
     waitUntil(cache.put(cacheKey, cachedResponse(payload)));
     return new Response(JSON.stringify(payload), { status: 200, headers: responseHeaders() });
   } catch (err) {
-    // 有旧缓存就兜底返回旧缓存（force 刷新失败也不至于把站打挂）
+    // 上游全挂时才退回旧缓存兜底（没得选），否则报错
     const hit = await cache.match(cacheKey);
     if (hit) return new Response(await hit.text(), { status: 200, headers: responseHeaders() });
     return errorResponse(String((err && err.message) || err));

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>竹林鸟朱雀 Hub — ZG3 音效面板下载</title>
+<meta name="description" content="竹林鸟朱雀 ZG3 耳机非官方驱动面板：六项音效、十段均衡、麦克风降噪经原版 SDK 直接下发，点一下即生效。Windows 10 / 11。" />
+<meta name="theme-color" content="#0A0A0B" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="/assets/style.css" />
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+
+<header class="top">
+  <div class="top-in">
+    <a class="mark" href="/">
+      <span class="mark-glyph" aria-hidden="true">朱</span>
+      <span class="mark-name">竹林鸟朱雀 Hub<em>ZG3 / CM002X1</em></span>
+    </a>
+    <nav class="nav" aria-label="主导航">
+      <a href="#interface">界面</a>
+      <a href="#features">功能</a>
+      <a href="#changelog">更新</a>
+      <a href="#install">安装</a>
+    </nav>
+    <span class="ver" id="versionChip" title="Gitee 上的最新版本">v2.0.8</span>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="hero">
+    <div class="hero-in">
+      <div class="hero-copy">
+        <p class="kicker">非官方第三方面板 · Windows 10 / 11</p>
+        <h1>耳机是硬件<br />声音是软件</h1>
+        <p class="lede">
+          六项音效、十段均衡、麦克风降噪，经原版 <code>CmXearSDK</code> 直接写进驱动自带的 APO。
+          不重启音频服务，不打断正在放的声音。
+        </p>
+        <div class="act">
+          <a class="btn" id="downloadBtn" href="https://gitee.com/qvq9999/zhulinniao-hub/releases/latest">
+            <span class="btn-t" id="downloadLabel">下载安装包</span>
+            <span class="btn-s" id="downloadMeta">NSIS · WINDOWS</span>
+          </a>
+          <a class="link-u" href="#changelog">更新说明</a>
+        </div>
+        <p class="read" id="releaseMeta">正在读取 Gitee 最新版本…</p>
+      </div>
+
+      <figure class="hero-shot">
+        <img src="/assets/shots/overview.png" alt="概览页：设备状态、均衡器预设卡片、音效快捷开关与麦克风波纹" width="1200" height="780" />
+        <figcaption><span>01 / 概览</span><span>设备状态 · 预设 · 音效开关</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <div class="strip">
+    <dl>
+      <div><dt>均衡</dt><dd>10 段 · 31 Hz — 16 kHz</dd></div>
+      <div><dt>调节范围</dt><dd>±20 dB</dd></div>
+      <div><dt>音效</dt><dd>6 项 · 实时下发</dd></div>
+      <div><dt>运行环境</dt><dd>.NET Framework 4.8</dd></div>
+      <div><dt>安装</dt><dd>NSIS · 保留设置</dd></div>
+    </dl>
+  </div>
+
+  <section id="interface" class="shots">
+    <header class="sec-head">
+      <h2>界面</h2>
+      <p>左边一条导航，右边一块内容板。概览在上面，这里是另外四页——在同一个窗口里换页，窗口本身不动。</p>
+    </header>
+
+    <div class="gallery">
+      <figure class="frame">
+        <img src="/assets/shots/sound.png" alt="音效页：6 项 Xear 音效总览，每项带模式与等级子参数" width="1200" height="780" />
+        <figcaption><span>02 / 音效</span><span>六项开关 · 子参数滑杆</span></figcaption>
+      </figure>
+      <figure class="frame">
+        <img src="/assets/shots/eq.png" alt="均衡器页：十段竖推子与实时曲线、右侧官方预设、底部游戏自动均衡卡片" width="1200" height="780" />
+        <figcaption><span>03 / 均衡器</span><span>十段推子 · 预设 · 按游戏切换</span></figcaption>
+      </figure>
+      <figure class="frame">
+        <img src="/assets/shots/mic.png" alt="麦克风页：输入音量、降噪强度与 Xear 魔幻音效模式" width="1200" height="780" />
+        <figcaption><span>04 / 麦克风</span><span>输入音量 · 降噪 · 变声</span></figcaption>
+      </figure>
+      <figure class="frame">
+        <img src="/assets/shots/settings.png" alt="设置页：设备信息、开机自启、关闭按钮行为与下载节点" width="1200" height="780" />
+        <figcaption><span>05 / 设置</span><span>设备信息 · 自启 · 关闭行为</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="statement">
+    <p>改一个参数，声音当场就变。<br />参数落在驱动里，不在界面上。</p>
+  </section>
+
+  <section id="features" class="feat">
+    <header class="sec-head">
+      <h2>功能</h2>
+      <p>五个页面：概览、音效、均衡器、麦克风、设置。和官方面板共用同一份 APO 配置，两边改互相同步。</p>
+    </header>
+
+    <dl class="feat-list">
+      <div>
+        <dt>七点一环绕与六项音效</dt>
+        <dd>7.1 环绕、音频明亮化、动态低频、智能音量、人声清晰化、环绕扩增，各带模式 / 等级 / 频段子参数。点一下开，再点关。</dd>
+      </div>
+      <div>
+        <dt>十段图形均衡</dt>
+        <dd>31 Hz 到 16 kHz、±20 dB 竖推子；官方 12 个预设加自定义曲线，可保存、改名、导入导出。</dd>
+      </div>
+      <div>
+        <dt>游戏自动均衡</dt>
+        <dd>绑定游戏进程与曲线，前台命中自动切换，退出十秒后恢复。管理员权限和反作弊保护的进程也认得出。</dd>
+      </div>
+      <div>
+        <dt>麦克风</dt>
+        <dd>输入音量、降噪强度、四种 Xear 魔幻音效，带实时语音波纹与 dB 峰值；长时间无输入会提示检查开关。</dd>
+      </div>
+      <div>
+        <dt>配置广场</dt>
+        <dd>社区曲线浏览、搜索、标签筛选，一键添加或直接应用。公共仓库就是数据库，断网回退本地缓存。</dd>
+      </div>
+      <div>
+        <dt>一键修复音效</dt>
+        <dd>十一项运行条件可视化自检，缺哪项修哪项；全部就绪时直接退出，不重装驱动、不重启设备。</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section id="changelog" class="log">
+    <div class="log-rail">
+      <p class="kicker">Gitee Release</p>
+      <p class="log-ver" id="notesVersion">v2.0.8</p>
+      <p class="log-date" id="notesDate"></p>
+      <a class="link-u" id="releaseLink" href="https://gitee.com/qvq9999/zhulinniao-hub/releases" target="_blank" rel="noopener">全部版本</a>
+    </div>
+    <div class="log-body" id="notesBody">
+      <p class="read">正在从 Gitee 读取更新说明…</p>
+    </div>
+    <button class="log-more" id="logMore" type="button" hidden>展开全部</button>
+  </section>
+
+  <section id="install" class="install">
+    <header class="sec-head">
+      <h2>安装</h2>
+      <p>一个 NSIS 安装器，系统自带 .NET Framework 4.8 即可运行，不需要额外运行时。</p>
+    </header>
+
+    <ol class="steps">
+      <li>
+        <span class="n">01</span>
+        <h3>下载</h3>
+        <p>取 <code>ZhubHub-Setup.exe</code>。国内走 Gitee 直连，GitHub 作为回退。</p>
+      </li>
+      <li>
+        <span class="n">02</span>
+        <h3>安装</h3>
+        <p>可自定义目录并记住上次选择；安装前检测音效通道，已就绪则跳过驱动安装、不重启设备。</p>
+      </li>
+      <li>
+        <span class="n">03</span>
+        <h3>使用</h3>
+        <p>创建桌面与开始菜单快捷方式；卸载保留 <code>%APPDATA%\ZhubHub</code> 里的用户设置。</p>
+      </li>
+    </ol>
+
+    <p class="fine">
+      安装包内附带 C-Media 原厂 <code>CmXearSDK.dll</code> 与证书，版权归 C-Media / 竹林鸟所有，仅用于本机设备驱动功能。
+      本项目为非官方重构，与竹林鸟官方无隶属关系。
+    </p>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <p class="foot-brand">ZhubHub · 竹林鸟朱雀 Hub</p>
+    <nav class="foot-links" aria-label="外部链接">
+      <a href="https://gitee.com/qvq9999/zhulinniao-hub" target="_blank" rel="noopener">Gitee 仓库</a>
+      <a href="https://github.com/qvq9999/zhulinniao-hub" target="_blank" rel="noopener">GitHub 仓库</a>
+      <a href="https://gitee.com/qvq9999/zhulinniao-hub/releases" target="_blank" rel="noopener">全部版本</a>
+      <a href="https://github.com/qvq9999/zhulinniao-hub-presets" target="_blank" rel="noopener">配置广场</a>
+    </nav>
+    <p class="foot-note">非官方第三方驱动面板 · <span id="year">2026</span></p>
+  </div>
+</footer>
+
+<script src="/assets/app.js" defer></script>
+</body>
+</html>

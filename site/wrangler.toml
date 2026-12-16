@@ -1,0 +1,5 @@
+name = "zhubhub-site"
+compatibility_date = "2025-09-01"
+
+# 只放 Pages 项目名与兼容日期；
+# 不要写 pages_build_output_dir，否则 wrangler 会把 functions/ 当静态资源一起上传。

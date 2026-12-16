@@ -1,0 +1,14 @@
+# 静态资源：文件名不带 hash，缓存 5 分钟，改样式后能较快生效
+/assets/*
+  Cache-Control: public, max-age=300
+
+/assets/shots/*
+  Cache-Control: public, max-age=86400
+
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN

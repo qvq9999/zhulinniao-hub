@@ -39,6 +39,11 @@ namespace ZhubHub
         private Border _fbLoginBtn;
         private Border _fbEnterAdmin;
         private TextBlock _fbLogout;
+        private Grid _fbAdminMask;
+        private Border _fbAdminClose;
+        private Border _fbAdminEntry;
+        private TextBlock _fbAdminEntryIcon;
+        private TextBlock _fbAdminErr;
         private DispatcherTimer _fbTipTimer;
 
         private List<FbTicket> _fbTickets = new List<FbTicket>();
@@ -93,6 +98,11 @@ namespace ZhubHub
             _fbLoginBtn = page.FindName("fbLoginBtn") as Border;
             _fbEnterAdmin = page.FindName("fbEnterAdmin") as Border;
             _fbLogout = page.FindName("fbLogout") as TextBlock;
+            _fbAdminMask = page.FindName("fbAdminMask") as Grid;
+            _fbAdminClose = page.FindName("fbAdminClose") as Border;
+            _fbAdminEntry = page.FindName("fbAdminEntry") as Border;
+            _fbAdminEntryIcon = page.FindName("fbAdminEntryIcon") as TextBlock;
+            _fbAdminErr = page.FindName("fbAdminErr") as TextBlock;
 
             TextBlock env = page.FindName("fbEnvInfo") as TextBlock;
             if (env != null) env.Text = "v" + FbText.Version();
@@ -111,23 +121,61 @@ namespace ZhubHub
                     else ShowFbList(true);
                 };
             if (_fbLoginBtn != null) _fbLoginBtn.MouseLeftButtonUp += delegate { DoAdminLogin(); };
+            if (_fbMail != null)
+                _fbMail.KeyDown += delegate(object s, KeyEventArgs e)
+                {
+                    if (e.Key == Key.Enter) DoAdminLogin();
+                };
             if (_fbPwd != null)
                 _fbPwd.KeyDown += delegate(object s, KeyEventArgs e)
                 {
                     if (e.Key == Key.Enter) DoAdminLogin();
                 };
-            if (_fbEnterAdmin != null) _fbEnterAdmin.MouseLeftButtonUp += delegate { ShowAdmList(null, true); };
+            if (_fbAdminEntry != null) _fbAdminEntry.MouseLeftButtonUp += delegate { OpenAdminEntry(); };
+            if (_fbAdminClose != null) _fbAdminClose.MouseLeftButtonUp += delegate { CloseAdminEntry(); };
+            if (_fbAdminMask != null)
+                _fbAdminMask.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+                {
+                    if (object.ReferenceEquals(e.OriginalSource, _fbAdminMask)) CloseAdminEntry();
+                };
+            if (_fbEnterAdmin != null) _fbEnterAdmin.MouseLeftButtonUp += delegate { CloseAdminEntry(); ShowAdmList(null, true); };
             if (_fbLogout != null)
                 _fbLogout.MouseLeftButtonUp += delegate
                 {
                     FbLocal.ClearAdmin();
                     _admTickets = new List<FbTicket>();
+                    _fbDemoMode = false;
+                    CloseAdminEntry();
                     UpdateAdminPanel();
                     ShowFbList(true);
                 };
 
             UpdateAdminPanel();
             ShowFbList(true);
+        }
+
+        private void OpenAdminEntry()
+        {
+            if (_fbAdminMask == null) SelectNav(5);
+            if (_fbAdminMask == null) return;
+            SetAdminError("");
+            UpdateAdminPanel();
+            _fbAdminMask.Visibility = Visibility.Visible;
+            if (!FbLocal.HasAdmin && _fbMail != null) _fbMail.Focus();
+        }
+
+        private void CloseAdminEntry()
+        {
+            if (_fbAdminMask != null) _fbAdminMask.Visibility = Visibility.Collapsed;
+            if (_fbPwd != null) _fbPwd.Password = "";
+            SetAdminError("");
+        }
+
+        private void SetAdminError(string msg)
+        {
+            if (_fbAdminErr == null) return;
+            _fbAdminErr.Text = msg == null ? "" : msg;
+            _fbAdminErr.Visibility = string.IsNullOrEmpty(msg) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void UpdateAdminPanel()
@@ -139,6 +187,13 @@ namespace ZhubHub
                 _fbAdminBox.Visibility = admin ? Visibility.Visible : Visibility.Collapsed;
             if (_fbAdminState != null) _fbAdminState.Text = admin ? "已登录" : "未登录";
             if (_fbAdminEmail != null) _fbAdminEmail.Text = admin ? FbLocal.AdminEmail : "";
+            if (_fbAdminEntryIcon != null)
+            {
+                _fbAdminEntryIcon.Foreground = Theme.Brush(admin ? CAccent : CFaint);
+                _fbAdminEntryIcon.Opacity = admin ? 0.85 : 0.30;
+            }
+            if (_fbAdminEntry != null)
+                _fbAdminEntry.ToolTip = admin ? "作者入口 · 已登录（Ctrl+Shift+L）" : "作者入口（Ctrl+Shift+L）";
         }
 
         // 侧栏入口选中态：选中朱红实心，未选中白底
@@ -146,13 +201,13 @@ namespace ZhubHub
         {
             if (_btnFeedback != null)
             {
-                _btnFeedback.Background = new SolidColorBrush(active ? CAccent : Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF));
-                _btnFeedback.BorderBrush = new SolidColorBrush(active ? CAccent : CLine);
+                _btnFeedback.Background = Theme.Brush(active ? CAccent : Theme.C(0xE6, 0xFF, 0xFF, 0xFF));
+                _btnFeedback.BorderBrush = Theme.Brush(active ? CAccent : CLine);
             }
-            if (_fbNavIcon != null) _fbNavIcon.Foreground = active ? Brushes.White : new SolidColorBrush(CMuted);
+            if (_fbNavIcon != null) _fbNavIcon.Foreground = active ? Brushes.White : Theme.Brush(CMuted);
             if (_fbNavLabel != null)
             {
-                _fbNavLabel.Foreground = new SolidColorBrush(active ? CAccent : CMuted);
+                _fbNavLabel.Foreground = Theme.Brush(active ? CAccent : CMuted);
                 _fbNavLabel.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
             }
         }
@@ -198,13 +253,13 @@ namespace ZhubHub
         {
             var b = new Border();
             b.CornerRadius = new CornerRadius(7);
-            b.Background = new SolidColorBrush(bg);
+            b.Background = Theme.Brush(bg);
             b.Padding = new Thickness(8, 2, 8, 2);
             b.VerticalAlignment = VerticalAlignment.Center;
             var t = new TextBlock();
             t.Text = text;
             t.FontSize = 10.5;
-            t.Foreground = new SolidColorBrush(fg);
+            t.Foreground = Theme.Brush(fg);
             b.Child = t;
             return b;
         }
@@ -213,9 +268,9 @@ namespace ZhubHub
         {
             var b = new Border();
             b.CornerRadius = new CornerRadius(11);
-            b.Background = new SolidColorBrush(Colors.White);
+            b.Background = Theme.Brush(Theme.C(0xFC, 0xFD, 0xFE));
             b.BorderThickness = new Thickness(1);
-            b.BorderBrush = new SolidColorBrush(CLine);
+            b.BorderBrush = Theme.Brush(CLine);
             b.Padding = new Thickness(12, 9, 12, 9);
             b.Child = child;
             return b;
@@ -226,7 +281,7 @@ namespace ZhubHub
             var tb = new TextBox();
             tb.FocusVisualStyle = null;
             tb.FontSize = 12;
-            tb.Foreground = new SolidColorBrush(CFg);
+            tb.Foreground = Theme.Brush(CFg);
             tb.Background = Brushes.Transparent;
             tb.BorderThickness = new Thickness(0);
             tb.Padding = new Thickness(0);
@@ -252,7 +307,7 @@ namespace ZhubHub
             var t = new TextBlock();
             t.Text = text;
             t.FontSize = 10.5;
-            t.Foreground = new SolidColorBrush(CMuted);
+            t.Foreground = Theme.Brush(CMuted);
             t.Margin = new Thickness(2, 0, 0, 6);
             return t;
         }
@@ -261,14 +316,14 @@ namespace ZhubHub
         {
             var b = new Border();
             b.CornerRadius = new CornerRadius(10);
-            b.Background = new SolidColorBrush(CAccentSoft);
+            b.Background = Theme.Brush(CAccentSoft);
             b.Padding = new Thickness(12, 8, 12, 8);
             b.Margin = new Thickness(0, 0, 0, 10);
             var t = new TextBlock();
             t.Text = msg;
             t.FontSize = 10.5;
             t.TextWrapping = TextWrapping.Wrap;
-            t.Foreground = new SolidColorBrush(CAccent);
+            t.Foreground = Theme.Brush(CAccent);
             b.Child = t;
             return b;
         }
@@ -276,7 +331,7 @@ namespace ZhubHub
         private Border FbPrimary(string glyph, string text, double marginTop)
         {
             var b = new Border();
-            b.Background = new SolidColorBrush(CAccent);
+            b.Background = Theme.Brush(CAccent);
             b.CornerRadius = new CornerRadius(11);
             b.Padding = new Thickness(18, 9, 18, 9);
             b.Cursor = Cursors.Hand;
@@ -308,7 +363,7 @@ namespace ZhubHub
         private Border FbGhost(string text, double marginTop)
         {
             var b = new Border();
-            b.Background = new SolidColorBrush(Color.FromRgb(0xF1, 0xF3, 0xF7));
+            b.Background = Theme.Brush(Theme.C(0xF1, 0xF3, 0xF7));
             b.CornerRadius = new CornerRadius(11);
             b.Padding = new Thickness(16, 9, 16, 9);
             b.Cursor = Cursors.Hand;
@@ -316,7 +371,7 @@ namespace ZhubHub
             var t = new TextBlock();
             t.Text = text;
             t.FontSize = 12;
-            t.Foreground = new SolidColorBrush(CFg);
+            t.Foreground = Theme.Brush(CFg);
             t.HorizontalAlignment = HorizontalAlignment.Center;
             b.Child = t;
             return b;
@@ -339,13 +394,13 @@ namespace ZhubHub
                 var t1 = new TextBlock();
                 t1.Text = "还没有提交过反馈";
                 t1.FontSize = 12.5;
-                t1.Foreground = new SolidColorBrush(CMuted);
+                t1.Foreground = Theme.Brush(CMuted);
                 t1.HorizontalAlignment = HorizontalAlignment.Center;
                 empty.Children.Add(t1);
                 var t2 = new TextBlock();
                 t2.Text = "点右上角「新建反馈」，把遇到的问题或想要的功能写下来";
                 t2.FontSize = 11;
-                t2.Foreground = new SolidColorBrush(CFaint);
+                t2.Foreground = Theme.Brush(CFaint);
                 t2.HorizontalAlignment = HorizontalAlignment.Center;
                 t2.Margin = new Thickness(0, 8, 0, 0);
                 empty.Children.Add(t2);
@@ -367,7 +422,7 @@ namespace ZhubHub
             var note = new TextBlock();
             note.Text = "会同时附上程序版本与系统版本，不含任何账号数据；邮箱仅用于作者回复时通知你。";
             note.FontSize = 10;
-            note.Foreground = new SolidColorBrush(CFaint);
+            note.Foreground = Theme.Brush(CFaint);
             note.TextWrapping = TextWrapping.Wrap;
             note.Margin = new Thickness(2, 10, 0, 0);
             root.Children.Add(note);
@@ -407,9 +462,9 @@ namespace ZhubHub
         {
             var b = new Border();
             b.CornerRadius = new CornerRadius(12);
-            b.Background = new SolidColorBrush(Colors.White);
+            b.Background = Theme.Brush(Theme.C(0xFC, 0xFD, 0xFE));
             b.BorderThickness = new Thickness(1);
-            b.BorderBrush = new SolidColorBrush(CLine);
+            b.BorderBrush = Theme.Brush(CLine);
             b.Padding = new Thickness(14, 11, 14, 11);
             b.Margin = new Thickness(0, 0, 0, 8);
             b.Cursor = Cursors.Hand;
@@ -424,9 +479,9 @@ namespace ZhubHub
             chips.Orientation = Orientation.Horizontal;
             chips.Children.Add(FbChip(FbText.Category(t.category), CMuted, CChip));
 
-            Color stFg = t.status == "replied" ? Color.FromRgb(0x2E, 0x9E, 0x6E)
+            Color stFg = t.status == "replied" ? Theme.C(0x2E, 0x9E, 0x6E)
                        : (t.status == "closed" ? CFaint : CAccent);
-            Color stBg = t.status == "replied" ? Color.FromRgb(0xE6, 0xF5, 0xEE)
+            Color stBg = t.status == "replied" ? Theme.C(0xE6, 0xF5, 0xEE)
                        : (t.status == "closed" ? CChip : CAccentSoft);
             Border stChip = FbChip(FbText.Status(t.status), stFg, stBg);
             stChip.Margin = new Thickness(6, 0, 0, 0);
@@ -448,14 +503,14 @@ namespace ZhubHub
             var tm = new TextBlock();
             tm.Text = FbText.Time(string.IsNullOrEmpty(t.last_at) ? t.created_at : t.last_at);
             tm.FontSize = 9.5;
-            tm.Foreground = new SolidColorBrush(CFaint);
+            tm.Foreground = Theme.Brush(CFaint);
             tm.VerticalAlignment = VerticalAlignment.Center;
             right.Children.Add(tm);
             if (t.unread > 0)
             {
                 var dot = new Ellipse();
                 dot.Width = 6; dot.Height = 6;
-                dot.Fill = new SolidColorBrush(CAccent);
+                dot.Fill = Theme.Brush(CAccent);
                 dot.Margin = new Thickness(6, 0, 0, 0);
                 dot.VerticalAlignment = VerticalAlignment.Center;
                 right.Children.Add(dot);
@@ -469,7 +524,7 @@ namespace ZhubHub
             string text = string.IsNullOrEmpty(t.last_body) ? t.body : t.last_body;
             body.Text = FbText.Short(text, 96);
             body.FontSize = 11.5;
-            body.Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x63, 0x6B));
+            body.Foreground = Theme.Brush(Theme.C(0x5B, 0x63, 0x6B));
             body.TextWrapping = TextWrapping.Wrap;
             body.LineHeight = 17;
             body.MaxHeight = 52;
@@ -482,15 +537,15 @@ namespace ZhubHub
                 meta.Text = "v" + (t.app_version == null ? "?" : t.app_version) + " · "
                     + FbText.Short(t.os_version, 28) + " · " + t.msg_count + " 条消息";
                 meta.FontSize = 9.5;
-                meta.Foreground = new SolidColorBrush(CFaint);
+                meta.Foreground = Theme.Brush(CFaint);
                 meta.Margin = new Thickness(0, 6, 0, 0);
                 sp.Children.Add(meta);
             }
 
             b.Child = sp;
             FbTicket captured = t;
-            b.MouseEnter += delegate { b.BorderBrush = new SolidColorBrush(Color.FromRgb(0xF3, 0xC9, 0xC4)); };
-            b.MouseLeave += delegate { b.BorderBrush = new SolidColorBrush(CLine); };
+            b.MouseEnter += delegate { b.BorderBrush = Theme.Brush(Theme.C(0xF3, 0xC9, 0xC4)); };
+            b.MouseLeave += delegate { b.BorderBrush = Theme.Brush(CLine); };
             b.MouseLeftButtonUp += delegate
             {
                 if (admin) ShowAdmDetail(captured);
@@ -553,7 +608,7 @@ namespace ZhubHub
             var count = new TextBlock();
             count.Text = "0 / 2000";
             count.FontSize = 9.5;
-            count.Foreground = new SolidColorBrush(CFaint);
+            count.Foreground = Theme.Brush(CFaint);
             count.HorizontalAlignment = HorizontalAlignment.Right;
             count.Margin = new Thickness(0, 5, 2, 0);
             root.Children.Add(count);
@@ -568,7 +623,7 @@ namespace ZhubHub
             var tip = new TextBlock();
             tip.Text = "提交时会自动附带程序版本 v" + FbText.Version() + " 与系统版本，方便作者定位问题。";
             tip.FontSize = 10;
-            tip.Foreground = new SolidColorBrush(CFaint);
+            tip.Foreground = Theme.Brush(CFaint);
             tip.TextWrapping = TextWrapping.Wrap;
             tip.Margin = new Thickness(2, 12, 0, 0);
             root.Children.Add(tip);
@@ -606,7 +661,7 @@ namespace ZhubHub
                 var sendingTip = new TextBlock();
                 sendingTip.Text = "正在提交…";
                 sendingTip.FontSize = 10.5;
-                sendingTip.Foreground = new SolidColorBrush(CMuted);
+                sendingTip.Foreground = Theme.Brush(CMuted);
                 sendingTip.Margin = new Thickness(2, 0, 0, 0);
                 errHost.Children.Add(sendingTip);
 
@@ -647,10 +702,10 @@ namespace ZhubHub
         private void PaintCatChip(Border c)
         {
             bool on = Convert.ToString(c.Tag) == _fbCat;
-            c.Background = new SolidColorBrush(on ? CAccent : Colors.White);
-            c.BorderBrush = new SolidColorBrush(on ? CAccent : CLine);
+            c.Background = Theme.Brush(on ? CAccent : Theme.C(0xFC, 0xFD, 0xFE));
+            c.BorderBrush = Theme.Brush(on ? CAccent : CLine);
             var t = c.Child as TextBlock;
-            if (t != null) t.Foreground = new SolidColorBrush(on ? Colors.White : CFg);
+            if (t != null) t.Foreground = Theme.Brush(on ? Colors.White : CFg);
         }
 
         private string DeviceShortLabel()
@@ -682,7 +737,7 @@ namespace ZhubHub
             var loading = new TextBlock();
             loading.Text = "加载中…";
             loading.FontSize = 11;
-            loading.Foreground = new SolidColorBrush(CFaint);
+            loading.Foreground = Theme.Brush(CFaint);
             loading.Margin = new Thickness(0, 20, 0, 20);
             loading.HorizontalAlignment = HorizontalAlignment.Center;
             msgs.Children.Add(loading);
@@ -693,7 +748,7 @@ namespace ZhubHub
                 var closed = new TextBlock();
                 closed.Text = "这条反馈已关闭。";
                 closed.FontSize = 10.5;
-                closed.Foreground = new SolidColorBrush(CFaint);
+                closed.Foreground = Theme.Brush(CFaint);
                 closed.HorizontalAlignment = HorizontalAlignment.Center;
                 closed.Margin = new Thickness(0, 16, 0, 0);
                 root.Children.Add(closed);
@@ -721,12 +776,12 @@ namespace ZhubHub
                         try { FbApi.Reply(FbLocal.Secret, t.id, body); }
                         catch (Exception ex) { err = ex.Message; }
                         _win.Dispatcher.BeginInvoke(new Action(delegate
-                        {
-                            sending = false;
-                            if (_fbHost == null) return;
-                            if (err != null) { FbTip(err); return; }
-                            ShowFbDetail(t);
-                        }));
+                    {
+                        sending = false;
+                        if (_fbHost == null || _fbView != "detail") return;
+                        if (err != null) { FbTip(err); return; }
+                        ShowFbDetail(t);
+                    }));
                     }));
                     th.IsBackground = true;
                     th.Start();
@@ -751,19 +806,20 @@ namespace ZhubHub
                         return;
                     }
                     if (th != null && th.msgs != null)
-                        foreach (FbMsg m in th.msgs) msgs.Children.Add(MsgBubble(m));
+                        foreach (FbMsg m in th.msgs) msgs.Children.Add(MsgBubble(m, false));
                 }));
             }));
             loadTh.IsBackground = true;
             loadTh.Start();
         }
 
-        private Border MsgBubble(FbMsg m)
+        private Border MsgBubble(FbMsg m, bool adminView)
         {
-            bool mine = m.role == "user";
+            bool fromAuthor = m.role == "author";
+            bool mine = adminView ? fromAuthor : !fromAuthor;
             var b = new Border();
             b.CornerRadius = new CornerRadius(12);
-            b.Background = new SolidColorBrush(mine ? CChip : CAccentSoft);
+            b.Background = Theme.Brush(fromAuthor ? CAccentSoft : CChip);
             b.Padding = new Thickness(13, 10, 13, 10);
             b.Margin = new Thickness(0, 0, 0, 8);
             b.HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left;
@@ -775,18 +831,18 @@ namespace ZhubHub
             headRow.VerticalAlignment = VerticalAlignment.Center;
 
             var head = new TextBlock();
-            head.Text = mine ? "我" : "qvq9999";
+            head.Text = adminView ? (fromAuthor ? "我（作者）" : "用户") : (fromAuthor ? "qvq9999" : "我");
             head.FontSize = 10;
             head.FontWeight = FontWeights.SemiBold;
-            head.Foreground = new SolidColorBrush(mine ? CFaint : CAccent);
+            head.Foreground = Theme.Brush(fromAuthor ? CAccent : CFaint);
             head.VerticalAlignment = VerticalAlignment.Center;
             headRow.Children.Add(head);
 
-            if (!mine)
+            if (fromAuthor && !adminView)
             {
                 var badge = new Border();
                 badge.CornerRadius = new CornerRadius(5);
-                badge.Background = new SolidColorBrush(CAccent);
+                badge.Background = Theme.Brush(CAccent);
                 badge.Padding = new Thickness(5, 1, 5, 1);
                 badge.Margin = new Thickness(6, 0, 0, 0);
                 badge.VerticalAlignment = VerticalAlignment.Center;
@@ -804,14 +860,14 @@ namespace ZhubHub
             body.FontSize = 12;
             body.TextWrapping = TextWrapping.Wrap;
             body.LineHeight = 19;
-            body.Foreground = new SolidColorBrush(CFg);
+            body.Foreground = Theme.Brush(CFg);
             body.Margin = new Thickness(0, 4, 0, 0);
             sp.Children.Add(body);
 
             var tm = new TextBlock();
             tm.Text = FbText.Time(m.created_at);
             tm.FontSize = 9.5;
-            tm.Foreground = new SolidColorBrush(CFaint);
+            tm.Foreground = Theme.Brush(CFaint);
             tm.Margin = new Thickness(0, 6, 0, 0);
             sp.Children.Add(tm);
 
@@ -825,7 +881,8 @@ namespace ZhubHub
             if (_fbMail == null || _fbPwd == null) return;
             string em = _fbMail.Text == null ? "" : _fbMail.Text.Trim();
             string pw = _fbPwd.Password == null ? "" : _fbPwd.Password;
-            if (em.Length == 0 || pw.Length == 0) { FbTip("请填写邮箱和密码"); return; }
+            if (em.Length == 0 || pw.Length == 0) { SetAdminError("请填写邮箱和密码"); return; }
+            SetAdminError("");
 
             if (_fbLoginBtn != null)
             {
@@ -847,12 +904,14 @@ namespace ZhubHub
                     }
                     if (err != null || s == null || string.IsNullOrEmpty(s.access_token))
                     {
-                        FbTip(err == null ? "登录失败，请检查账号密码" : err);
+                        SetAdminError(err == null ? "登录失败，请检查账号密码" : err);
                         return;
                     }
                     FbLocal.SetAdmin(s.email, s.access_token, s.refresh_token, s.expires_in);
+                    _fbDemoMode = false;
                     if (_fbPwd != null) _fbPwd.Password = "";
                     UpdateAdminPanel();
+                    CloseAdminEntry();
                     FbTip("已登录：" + s.email);
                     ShowAdmList(null, true);
                 }));
@@ -911,7 +970,7 @@ namespace ZhubHub
                 var empty = new TextBlock();
                 empty.Text = "暂无反馈";
                 empty.FontSize = 11.5;
-                empty.Foreground = new SolidColorBrush(CFaint);
+                empty.Foreground = Theme.Brush(CFaint);
                 empty.HorizontalAlignment = HorizontalAlignment.Center;
                 empty.Margin = new Thickness(0, 46, 0, 46);
                 root.Children.Add(empty);
@@ -938,10 +997,10 @@ namespace ZhubHub
             string key = Convert.ToString(c.Tag);
             string cur = _admFilter == null ? "" : _admFilter;
             bool on = key == cur;
-            c.Background = new SolidColorBrush(on ? CAccent : Colors.White);
-            c.BorderBrush = new SolidColorBrush(on ? CAccent : CLine);
+            c.Background = Theme.Brush(on ? CAccent : Theme.C(0xFC, 0xFD, 0xFE));
+            c.BorderBrush = Theme.Brush(on ? CAccent : CLine);
             var t = c.Child as TextBlock;
-            if (t != null) t.Foreground = new SolidColorBrush(on ? Colors.White : CMuted);
+            if (t != null) t.Foreground = Theme.Brush(on ? Colors.White : CMuted);
         }
 
         private void LoadAdmList(string status)
@@ -1003,7 +1062,7 @@ namespace ZhubHub
                 var mail = new TextBlock();
                 mail.Text = "联系邮箱：" + t.email;
                 mail.FontSize = 10;
-                mail.Foreground = new SolidColorBrush(CFaint);
+                mail.Foreground = Theme.Brush(CFaint);
                 mail.Margin = new Thickness(0, 0, 0, 10);
                 root.Children.Add(mail);
             }
@@ -1012,7 +1071,7 @@ namespace ZhubHub
             var loading = new TextBlock();
             loading.Text = "加载中…";
             loading.FontSize = 11;
-            loading.Foreground = new SolidColorBrush(CFaint);
+            loading.Foreground = Theme.Brush(CFaint);
             loading.Margin = new Thickness(0, 18, 0, 18);
             loading.HorizontalAlignment = HorizontalAlignment.Center;
             msgs.Children.Add(loading);
@@ -1021,6 +1080,7 @@ namespace ZhubHub
             var replyBox = FbInput(true, 2000, 88);
             Border wrap = FbBox(replyBox);
             wrap.Margin = new Thickness(0, 16, 0, 0);
+            if (t.status == "closed") wrap.Visibility = Visibility.Collapsed;
             root.Children.Add(wrap);
 
             var btnRow = new StackPanel();
@@ -1043,6 +1103,7 @@ namespace ZhubHub
                         {
                             if (_fbHost == null) return;
                             if (err != null) { FbTip(err); return; }
+                            if (_fbView != "admdetail") return;
                             ShowAdmList(_admFilter, true);
                         }));
                     }));
@@ -1053,8 +1114,20 @@ namespace ZhubHub
             }
 
             Border send = FbPrimary(null, "回复", 0);
-            btnRow.Children.Add(send);
-            root.Children.Add(btnRow);
+            if (t.status != "closed")
+            {
+                btnRow.Children.Add(send);
+                root.Children.Add(btnRow);
+            }
+            else
+            {
+                var closedHint = new TextBlock();
+                closedHint.Text = "这条反馈已关闭，无法继续回复。";
+                closedHint.FontSize = 10.5;
+                closedHint.Foreground = Theme.Brush(CFaint);
+                closedHint.Margin = new Thickness(0, 14, 0, 0);
+                root.Children.Add(closedHint);
+            }
 
             bool sending = false;
             send.MouseLeftButtonUp += delegate
@@ -1071,7 +1144,7 @@ namespace ZhubHub
                     _win.Dispatcher.BeginInvoke(new Action(delegate
                     {
                         sending = false;
-                        if (_fbHost == null) return;
+                        if (_fbHost == null || _fbView != "admdetail") return;
                         if (err != null) { FbTip(err); return; }
                         t.status = "replied";
                         ShowAdmDetail(t);
@@ -1086,7 +1159,7 @@ namespace ZhubHub
             if (preset != null)
             {
                 msgs.Children.Clear();
-                foreach (FbMsg m in preset) msgs.Children.Add(MsgBubble(m));
+                foreach (FbMsg m in preset) msgs.Children.Add(MsgBubble(m, true));
                 return;
             }
 
@@ -1102,7 +1175,7 @@ namespace ZhubHub
                     msgs.Children.Clear();
                     if (err != null) { msgs.Children.Add(FbError(err)); return; }
                     if (th != null && th.msgs != null)
-                        foreach (FbMsg m in th.msgs) msgs.Children.Add(MsgBubble(m));
+                        foreach (FbMsg m in th.msgs) msgs.Children.Add(MsgBubble(m, true));
                 }));
             }));
             loadTh.IsBackground = true;
@@ -1157,6 +1230,7 @@ namespace ZhubHub
             {
                 t.Stop();
                 if (mode == "new") ShowFbNew();
+                else if (mode == "adminlogin") OpenAdminEntry();
                 else if (mode == "detail" && _fbTickets.Count > 0) ShowFbDetail(_fbTickets[0]);
                 else if (mode == "admdemo" || mode == "admdemo2")
                 {

@@ -70,7 +70,7 @@ namespace ZhubHub
                 m._run = true;
                 m._thread = new Thread(m.Loop);
                 m._thread.IsBackground = true;
-                m._thread.Priority = ThreadPriority.AboveNormal;
+                m._thread.Priority = ThreadPriority.Normal;
                 m._thread.Start();
                 return m;
             }
@@ -123,7 +123,7 @@ namespace ZhubHub
         {
             while (_run)
             {
-                Thread.Sleep(12);
+                Thread.Sleep(20);
                 if (!_run) break;
                 uint packet;
                 while (_run && _capture.GetNextPacketSize(out packet) == 0 && packet > 0)

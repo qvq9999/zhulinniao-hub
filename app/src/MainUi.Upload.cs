@@ -29,12 +29,12 @@ namespace ZhubHub
                 line.X1 = pad; line.X2 = w - pad;
                 double y = pad + ih * li / 2.0;
                 line.Y1 = y; line.Y2 = y;
-                line.Stroke = new SolidColorBrush(li == 1 ? Color.FromRgb(0xD5, 0xDA, 0xE1) : Color.FromRgb(0xE9, 0xED, 0xF2));
+                line.Stroke = Theme.Brush(li == 1 ? Theme.C(0xD5, 0xDA, 0xE1) : Theme.C(0xE9, 0xED, 0xF2));
                 line.StrokeThickness = 1;
                 cv.Children.Add(line);
             }
             var poly = new Polyline();
-            poly.Stroke = new SolidColorBrush(CAccent);
+            poly.Stroke = Theme.Brush(CAccent);
             poly.StrokeThickness = big ? 2.5 : 2;
             poly.StrokeLineJoin = PenLineJoin.Round;
             for (int i = 0; i < 10; i++)
@@ -46,7 +46,7 @@ namespace ZhubHub
                 var dot = new Ellipse();
                 double ds = big ? 7 : 4.5;
                 dot.Width = ds; dot.Height = ds;
-                dot.Fill = new SolidColorBrush(CAccent);
+                dot.Fill = Theme.Brush(CAccent);
                 Canvas.SetLeft(dot, x - ds / 2);
                 Canvas.SetTop(dot, y - ds / 2);
                 cv.Children.Add(dot);

@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>A · 暗房仪表台 — 概览</title>
+<link rel="stylesheet" href="../base.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="win">
+
+  <!-- ===== left rail ===== -->
+  <aside class="rail">
+    <img class="logo" src="../assets/logo-z.png" alt="朱雀 Hub">
+    <nav>
+      <a class="nav-item active" href="#">
+        <svg viewBox="0 0 24 24"><path d="M3 10.8 12 3l9 7.8"/><path d="M5.2 9.6V21h13.6V9.6"/><path d="M9.6 21v-6.2h4.8V21"/></svg>
+        概览
+      </a>
+      <a class="nav-item" href="#">
+        <svg viewBox="0 0 24 24"><path d="M3 12h2l2.2-6 3.2 12 3-16 2.8 13 2-5 1.8 2H21"/></svg>
+        音效
+      </a>
+      <a class="nav-item" href="#">
+        <svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h9M17 18h3"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg>
+        均衡器
+      </a>
+      <a class="nav-item" href="#">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+        麦克风
+      </a>
+      <a class="nav-item" href="#">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>
+        设置
+      </a>
+    </nav>
+    <div class="foot">
+      <span class="fb"><svg viewBox="0 0 24 24"><path d="M21 14.5a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+      <span class="ver">V 2.0.9</span>
+    </div>
+  </aside>
+
+  <!-- ===== main ===== -->
+  <div class="main">
+    <header class="topbar">
+      <span class="title">概览</span>
+      <span class="crumb">OVERVIEW / 01</span>
+      <div class="actions">
+        <span class="pill-ok"><i></i>音效已生效</span>
+        <button class="btn"><svg viewBox="0 0 24 24"><path d="M14.5 6.2a4.2 4.2 0 0 0-5.4 5.4L3 17.7V21h3.3l6.1-6.1a4.2 4.2 0 0 0 5.4-5.4l-2.7 2.7-2.6-.7-.7-2.6 2.7-2.7z"/></svg>修复音效</button>
+        <button class="btn"><svg viewBox="0 0 24 24"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3z"/><path d="m3 12.5 9 4.5 9-4.5"/><path d="m3 17 9 4.5 9-4.5"/></svg>配置广场</button>
+        <div class="wctl">
+          <span class="wc"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></span>
+          <span class="wc"><svg viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6"/></svg></span>
+          <span class="wc x"><svg viewBox="0 0 12 12"><path d="m2.5 2.5 7 7M9.5 2.5l-7 7"/></svg></span>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+
+      <!-- device -->
+      <section class="panel device">
+        <span class="corner tl"></span><span class="corner br"></span>
+        <div class="kicker">CURRENT DEVICE — 01</div>
+        <h1>ZhuAudio ZG3</h1>
+        <div class="stat"><i></i>接收器音频端点就绪</div>
+        <div class="chips">
+          <span class="chip">2.4G 接收器</span>
+          <span class="chip">驱动 11.1.3.2</span>
+          <span class="chip">2 声道 · 耳机端点</span>
+        </div>
+        <div class="cta">
+          <button class="btn primary"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M7 5l12 7-12 7z"/></svg>设为默认播放</button>
+          <button class="btn ghost"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>系统声音设置</button>
+        </div>
+        <span class="net"><i></i>2.4G</span>
+        <div class="stage">
+          <div class="glow"></div>
+          <div class="ring"></div><div class="ring r2"></div>
+          <img src="../assets/headset.png" alt="ZhuAudio ZG3">
+        </div>
+      </section>
+
+      <!-- volume -->
+      <section class="panel vol">
+        <div class="dial">
+          <svg viewBox="0 0 120 120">
+            <g stroke="#3A3E44" stroke-width="1.4" stroke-linecap="round">
+              <line x1="60" y1="4" x2="60" y2="8" transform="rotate(-135 60 60)"/>
+              <line x1="60" y1="4" x2="60" y2="8" transform="rotate(-108 60 60)"/>
+              <line x1="60" y1="4" x2="60" y2="8" transform="rotate(-81 60 60)"/>
+              <line x1="60" y1="4" x2="60" y2="8" transform="rotate(-54 60 60)"/>
+              <line x1="60" y1="4" x2="60" y2="8" transform="rotate(-27 60 60)"/>
+              <line x1="60" y1="4" x2="60" y2="8" transform="rotate(0 60 60)"/>
+              <line x1="60" y1="4" x2="60" y2="8" transform="rotate(27 60 60)"/>
+              <line x1="60" y1="4" x2="60" y2="8" transform="rotate(54 60 60)"/>
+              <line x1="60" y1="4" x2="60" y2="8" transform="rotate(81 60 60)"/>
+              <line x1="60" y1="4" x2="60" y2="8" transform="rotate(108 60 60)"/>
+              <line x1="60" y1="4" x2="60" y2="8" transform="rotate(135 60 60)"/>
+            </g>
+            <circle cx="60" cy="60" r="44" fill="none" stroke="#25292E" stroke-width="6" stroke-linecap="round" stroke-dasharray="207.35 276.46" transform="rotate(135 60 60)"/>
+            <circle cx="60" cy="60" r="44" fill="none" stroke="#E5482F" stroke-width="6" stroke-linecap="round" stroke-dasharray="82.94 276.46" transform="rotate(135 60 60)" style="filter:drop-shadow(0 0 5px rgba(229,72,47,.55))"/>
+            <circle cx="60" cy="60" r="36" fill="url(#knobg)" stroke="#2E3238" stroke-width="1"/>
+            <defs>
+              <linearGradient id="knobg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#24282D"/><stop offset="1" stop-color="#111316"/></linearGradient>
+            </defs>
+          </svg>
+          <div class="dnum"><b>40</b><span>VOLUME</span></div>
+        </div>
+        <div class="vinfo">
+          <div class="lab">播放音量</div>
+          <div class="sub">OUTPUT · 2 声道</div>
+          <button class="mute"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>未静音</button>
+          <div class="hint">拖动旋钮调节系统输出</div>
+        </div>
+      </section>
+
+      <!-- mic -->
+      <section class="panel mic">
+        <div class="minfo">
+          <div class="lab">麦克风<span>INPUT</span></div>
+          <div class="bignum">100<small>%</small></div>
+          <div class="msub">输入音量 · 未静音</div>
+        </div>
+        <div class="meter">
+          <div class="bars">
+            <i style="height:18%"></i><i style="height:30%"></i><i style="height:44%"></i><i style="height:26%"></i><i style="height:58%"></i><i style="height:36%"></i><i style="height:72%"></i><i style="height:48%"></i><i style="height:86%"></i><i style="height:62%"></i><i style="height:40%"></i><i style="height:74%"></i><i style="height:96%"></i><i style="height:58%"></i><i style="height:42%"></i><i style="height:80%"></i><i style="height:54%"></i><i style="height:34%"></i><i style="height:66%"></i><i style="height:44%"></i><i class="dim" style="height:28%"></i><i class="dim" style="height:52%"></i><i class="dim" style="height:36%"></i><i class="dim" style="height:22%"></i><i class="dim" style="height:30%"></i><i class="dim" style="height:16%"></i>
+          </div>
+          <div class="mfoot"><span>实时电平</span><span class="mono">-∞ dB</span></div>
+        </div>
+      </section>
+
+      <!-- eq presets -->
+      <section class="panel eq">
+        <div class="phead">
+          <h2>均衡器预设</h2>
+          <span class="tag">10 段 · 3A通用</span>
+          <a class="more" href="#">全部 12 组<svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a>
+        </div>
+        <div class="pcards">
+          <div class="pcard active">
+            <div class="pn">3A通用</div>
+            <div class="pg"><b>+3 / -1</b> dB</div>
+            <svg viewBox="0 0 80 30"><polyline points="4,15 12,15 20,12.8 28,12.8 36,10.6 44,8.4 52,10.6 60,12.8 68,15 76,17.2" fill="none" stroke="#F2644B" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="pcard">
+            <div class="pn">无畏契约</div>
+            <div class="pg"><b>+5 / -4</b> dB</div>
+            <svg viewBox="0 0 80 30"><polyline points="4,10.6 12,12.8 20,15 28,17.2 36,15 44,10.6 52,8.4 60,10.6 68,12.8 76,15" fill="none" stroke="#7A7E84" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="pcard">
+            <div class="pn">三角洲烽火</div>
+            <div class="pg"><b>+5 / -3</b> dB</div>
+            <svg viewBox="0 0 80 30"><polyline points="4,8.4 12,10.6 20,12.8 28,15 36,15 44,12.8 52,10.6 60,10.6 68,12.8 76,15" fill="none" stroke="#7A7E84" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="pcard">
+            <div class="pn">PUBG</div>
+            <div class="pg"><b>+4 / -4</b> dB</div>
+            <svg viewBox="0 0 80 30"><polyline points="4,10.6 12,12.8 20,15 28,15 36,12.8 44,10.6 52,10.6 60,12.8 68,15 76,15" fill="none" stroke="#7A7E84" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="pcard">
+            <div class="pn">CS2</div>
+            <div class="pg"><b>+5 / -3</b> dB</div>
+            <svg viewBox="0 0 80 30"><polyline points="4,10.6 12,12.8 20,15 28,17.2 36,15 44,12.8 52,8.4 60,10.6 68,12.8 76,15" fill="none" stroke="#7A7E84" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          </div>
+        </div>
+        <div class="eqfoot"><i></i>游戏自动均衡 <b>已关闭</b> · 当前前台 msedge.exe 未绑定<a href="#">管理预设</a></div>
+      </section>
+
+      <!-- fx -->
+      <section class="panel fx">
+        <div class="phead">
+          <h2>音效</h2>
+          <span class="tag">0 / 6 已开启</span>
+          <a class="more" href="#">全部<svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a>
+        </div>
+        <div class="fxgrid">
+          <div class="fxrow">
+            <span class="fi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4"/></svg></span>
+            <span class="fn">7.1 环绕</span><span class="sw"></span>
+          </div>
+          <div class="fxrow">
+            <span class="fi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg></span>
+            <span class="fn">音频明亮化</span><span class="sw"></span>
+          </div>
+          <div class="fxrow">
+            <span class="fi"><svg viewBox="0 0 24 24"><path d="M3 14c2 0 3-6 5-6s3 10 5 10 3-8 5-8 2 4 3 4"/></svg></span>
+            <span class="fn">动态低频</span><span class="sw"></span>
+          </div>
+          <div class="fxrow">
+            <span class="fi"><svg viewBox="0 0 24 24"><path d="M4 12h3l3-6v12l-3-6H4z"/><path d="M14.5 9a4 4 0 0 1 0 6M17 6.5a7.5 7.5 0 0 1 0 11"/></svg></span>
+            <span class="fn">智能音量</span><span class="sw"></span>
+          </div>
+          <div class="fxrow">
+            <span class="fi"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="10" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0"/><path d="M12 17v3"/></svg></span>
+            <span class="fn">人声清晰化</span><span class="sw"></span>
+          </div>
+          <div class="fxrow">
+            <span class="fi"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span>
+            <span class="fn">环绕扩增</span><span class="sw"></span>
+          </div>
+        </div>
+        <div class="fxhint"><span>点一下开启，再点关闭</span><a href="#">音效设置</a></div>
+      </section>
+
+      <!-- footer strip -->
+      <section class="panel foot">
+        <div class="fcell"><div class="fl">ENDPOINT</div><div class="fv">2 声道 · 耳机端点</div></div>
+        <div class="fcell"><div class="fl">CONNECTION</div><div class="fv">2.4G 接收器</div></div>
+        <div class="fcell"><div class="fl">DRIVER</div><div class="fv">11.1.3.2</div></div>
+        <div class="fcell"><div class="fl">DEVICE ID</div><div class="fv">VID_0D8C · PID_0334</div></div>
+        <div class="fcell"><div class="fl">AUTO EQ</div><div class="fv">已关闭<small>· 未绑定</small></div></div>
+      </section>
+
+    </main>
+  </div>
+</div>
+</body>
+</html>

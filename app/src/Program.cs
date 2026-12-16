@@ -163,6 +163,7 @@ namespace ZhubHub
             bool dragEnd = false;
             bool stayOpen = false;
             Size? winSize = null;
+            string themeArg = null;
             for (int i = 0; i < args.Length - 1; i++)
             {
                 if (args[i] == "--page") int.TryParse(args[i + 1], out page);
@@ -185,6 +186,7 @@ namespace ZhubHub
                 if (args[i] == "--fbsecret" && i + 1 < args.Length) fbSecret = args[i + 1];
                 if (args[i] == "--eqdragshot") dragShot = args[i + 1];
                 if (args[i] == "--eqdragto" && i + 1 < args.Length) int.TryParse(args[i + 1], out dragTo);
+                if (args[i] == "--theme" && i + 1 < args.Length) themeArg = args[i + 1] == "dark" ? "dark" : (args[i + 1] == "light" ? "light" : null);
                 if (args[i] == "--stayopen") stayOpen = true;
                 if (args[i] == "--clicktest" && i + 2 < args.Length) { click = args[i + 1]; clickOut = args[i + 2]; }
                 if (args[i] == "--size" && i + 1 < args.Length) { string[] wh = args[i + 1].Split('x'); double ww, hh; if (wh.Length == 2 && double.TryParse(wh[0], out ww) && double.TryParse(wh[1], out hh)) { winSize = new Size(ww, hh); } }
@@ -196,6 +198,8 @@ namespace ZhubHub
 
             // 调试截图时用固定设备密钥，便于外部预先造数据
             if (fbSecret != null) FbLocal.OverrideSecret = fbSecret;
+            if (themeArg != null) Theme.PreviewOverride = themeArg;
+            Theme.Install();
 
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;

@@ -220,11 +220,20 @@ namespace ZhubHub
             {
                 return Rpc(fn, args, FbLocal.AdminAccess);
             }
-            catch (FbException)
+            catch (FbException ex)
             {
-                if (!TryRefreshAdmin()) throw;
+                if (!IsAuthError(ex.Message) || !TryRefreshAdmin()) throw;
                 return Rpc(fn, args, FbLocal.AdminAccess);
             }
+        }
+
+        private static bool IsAuthError(string msg)
+        {
+            if (string.IsNullOrEmpty(msg)) return false;
+            return msg.IndexOf("过期", StringComparison.Ordinal) >= 0
+                || msg.IndexOf("登录", StringComparison.Ordinal) >= 0
+                || msg.IndexOf("JWT", StringComparison.OrdinalIgnoreCase) >= 0
+                || msg.IndexOf("401", StringComparison.Ordinal) >= 0;
         }
 
         public static List<FbTicket> AdminList(string status)

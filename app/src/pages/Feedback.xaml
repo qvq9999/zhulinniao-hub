@@ -35,7 +35,7 @@
       </Setter>
     </Style>
     <Style x:Key="InputBox" TargetType="Border">
-      <Setter Property="Background" Value="White"/>
+      <Setter Property="Background" Value="#FCFDFE"/>
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="11"/>
@@ -55,6 +55,7 @@
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="Padding" Value="0"/>
       <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{StaticResource Fg}"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     </Style>
@@ -147,30 +148,49 @@
           <TextBlock Text="内容长度" FontSize="11.5" Foreground="{StaticResource Muted}"/>
           <TextBlock Text="最多 2000 字" FontSize="11.5" Foreground="{StaticResource Fg}" HorizontalAlignment="Right"/>
         </Grid>
+        <!-- 作者入口：默认隐藏，仅在卡片右下角保留极低存在感的小锁图标（快捷键 Ctrl+Shift+L） -->
+        <Grid Margin="0,12,0,0">
+          <Border x:Name="fbAdminEntry" Width="22" Height="22" HorizontalAlignment="Right" Background="Transparent" Cursor="Hand" ToolTip="作者入口（Ctrl+Shift+L）">
+            <TextBlock x:Name="fbAdminEntryIcon" Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                       Foreground="{StaticResource Faint}" Opacity="0.30" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+        </Grid>
       </StackPanel>
     </Border>
+  </StackPanel>
 
-    <Border Style="{StaticResource GlassCard}" Padding="20,18" Margin="0,14,0,0">
+  <!-- 作者登录 / 会话管理弹层：普通用户不可见 -->
+  <Grid x:Name="fbAdminMask" Grid.ColumnSpan="3" Background="#99000000" Visibility="Collapsed" Panel.ZIndex="80">
+    <Border Width="390" Style="{StaticResource GlassCard}" Padding="24,22" HorizontalAlignment="Center" VerticalAlignment="Center">
       <StackPanel>
         <Grid>
-          <TextBlock Text="作者" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Fg}" VerticalAlignment="Center"/>
-          <TextBlock x:Name="fbAdminState" Text="未登录" FontSize="11" Foreground="{StaticResource Faint}"
-                     HorizontalAlignment="Right" VerticalAlignment="Center"/>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="作者入口" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Fg}"/>
+            <TextBlock x:Name="fbAdminState" Text="未登录" FontSize="10.5" Foreground="{StaticResource Faint}"
+                       Margin="10,0,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
+          <Border x:Name="fbAdminClose" Width="26" Height="26" CornerRadius="8" Background="{StaticResource Chip}"
+                  HorizontalAlignment="Right" Cursor="Hand" ToolTip="关闭">
+            <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="9" Foreground="{StaticResource Muted}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
         </Grid>
+        <TextBlock Text="仅作者本人使用；普通用户无需登录即可提交和查看自己的反馈。" FontSize="11"
+                   Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+        <TextBlock x:Name="fbAdminErr" FontSize="10.5" Foreground="{StaticResource Accent}" TextWrapping="Wrap"
+                   Margin="0,10,0,0" Visibility="Collapsed"/>
 
         <!-- 未登录：账号密码 -->
         <StackPanel x:Name="fbLoginBox">
-          <TextBlock Text="仅作者本人使用，登录后可查看全部反馈并在软件内回复。"
-                     FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap" LineHeight="17" Margin="0,10,0,12"/>
-          <TextBlock Text="邮箱" FontSize="10.5" Foreground="{StaticResource Muted}" Margin="2,0,0,6"/>
-          <Border Style="{StaticResource InputBox}" Height="34">
+          <TextBlock Text="邮箱" FontSize="10.5" Foreground="{StaticResource Muted}" Margin="2,14,0,6"/>
+          <Border Style="{StaticResource InputBox}" Height="36">
             <TextBox x:Name="fbMail"/>
           </Border>
-          <TextBlock Text="密码" FontSize="10.5" Foreground="{StaticResource Muted}" Margin="2,10,0,6"/>
-          <Border Style="{StaticResource InputBox}" Height="34">
+          <TextBlock Text="密码" FontSize="10.5" Foreground="{StaticResource Muted}" Margin="2,12,0,6"/>
+          <Border Style="{StaticResource InputBox}" Height="36">
             <PasswordBox x:Name="fbPwd"/>
           </Border>
-          <Border x:Name="fbLoginBtn" Background="{StaticResource Accent}" CornerRadius="11" Padding="0,9" Margin="0,14,0,0" Cursor="Hand">
+          <Border x:Name="fbLoginBtn" Background="{StaticResource Accent}" CornerRadius="11" Padding="0,9" Margin="0,16,0,0" Cursor="Hand">
             <TextBlock Text="登录" FontSize="12" Foreground="White" HorizontalAlignment="Center"/>
           </Border>
         </StackPanel>
@@ -178,7 +198,7 @@
         <!-- 已登录 -->
         <StackPanel x:Name="fbAdminBox" Visibility="Collapsed">
           <TextBlock x:Name="fbAdminEmail" Text="" FontSize="11.5" Foreground="{StaticResource Fg}"
-                     TextTrimming="CharacterEllipsis" Margin="0,10,0,0"/>
+                     TextTrimming="CharacterEllipsis" Margin="0,14,0,0"/>
           <Border x:Name="fbEnterAdmin" Background="{StaticResource AccentSoft}" CornerRadius="11" Padding="0,9" Margin="0,12,0,0" Cursor="Hand">
             <TextBlock Text="进入反馈处理台" FontSize="12" Foreground="{StaticResource Accent}" HorizontalAlignment="Center"/>
           </Border>
@@ -187,5 +207,5 @@
         </StackPanel>
       </StackPanel>
     </Border>
-  </StackPanel>
+  </Grid>
 </Grid>

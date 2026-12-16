@@ -16,6 +16,8 @@ namespace ZhubHub
         public bool Autostart;
         // 点右上角 X 的行为：ask=每次询问 / tray=直接收进托盘 / exit=直接退出
         public string CloseAction = "ask";
+        // 界面主题：light（当前浅色）/ dark
+        public string Theme = "light";
         public string Volume = "";
         public string Balance = "";
         public string EqGains = "0,0,0,0,0,0,0,0,0,0";
@@ -65,6 +67,7 @@ namespace ZhubHub
                     string v = line.Substring(i + 1).Trim();
                     if (k == "autostart") s.Autostart = v == "1";
                     else if (k == "close_action") s.CloseAction = v;
+                    else if (k == "theme") s.Theme = v == "dark" ? "dark" : "light";
                     else if (k == "volume") s.Volume = v;
                     else if (k == "balance") s.Balance = v;
                     else if (k == "eq") s.EqGains = v;
@@ -121,6 +124,7 @@ namespace ZhubHub
                 var sb = new StringBuilder();
                 sb.AppendLine("autostart=" + (Autostart ? "1" : "0"));
                 sb.AppendLine("close_action=" + CloseAction);
+                sb.AppendLine("theme=" + (Theme == "dark" ? "dark" : "light"));
                 sb.AppendLine("volume=" + Volume);
                 sb.AppendLine("balance=" + Balance);
                 sb.AppendLine("eq=" + EqGains);

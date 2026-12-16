@@ -1,0 +1,13 @@
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1200px;height:780px;overflow:hidden}
+body{font-family:"Noto Sans SC","Microsoft YaHei UI",sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+img{display:block}
+svg{display:block}
+a{text-decoration:none;color:inherit}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+.win{position:relative;width:1200px;height:780px;overflow:hidden;display:flex}
+.mono{font-family:"Cascadia Mono","Consolas",monospace}
+.num{font-family:"Bahnschrift","Segoe UI",sans-serif}
+.wctl{display:flex;align-items:center}
+.wctl .wc{width:30px;height:30px;display:grid;place-items:center;border-radius:6px;flex:none}
+.wctl svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:1.4;stroke-linecap:round}

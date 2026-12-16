@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>B · 纸面编辑台 — 均衡器</title>
+<link rel="stylesheet" href="../base.css">
+<link rel="stylesheet" href="style.css">
+<style>
+.eqhead{height:128px;flex:none;border-bottom:1px solid var(--ink);position:relative;padding-top:20px}
+.eqhead .kicker{font:9px/1 "Cascadia Mono";letter-spacing:1.6px;color:var(--muted)}
+.eqhead h1{font-family:"Noto Serif SC";font-weight:900;font-size:62px;line-height:1;letter-spacing:-1.5px;margin-top:8px}
+.eqhead h1 .dot{color:var(--red)}
+.eqhead .eright{position:absolute;right:0;bottom:18px;display:flex;align-items:center;gap:18px}
+.eqhead .eright .lab{font:8.5px/1.5 "Cascadia Mono";letter-spacing:1.2px;color:var(--muted);text-align:right}
+.eqhead .eright .lab b{display:block;font:400 10px/1.4 "Noto Sans SC";color:var(--ink2);letter-spacing:.3px;margin-top:3px}
+.eqhead .cur{font-family:"Noto Serif SC";font-weight:700;font-size:23px;color:var(--red);padding-right:18px;border-right:1px solid var(--line)}
+.eqhead .onbox{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink2)}
+.cswitch{position:relative;width:30px;height:16px;border:1px solid var(--ink);border-radius:99px;flex:none}
+.cswitch::after{content:"";position:absolute;top:3px;left:3px;width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.cswitch.on{background:var(--red);border-color:var(--red)}
+.cswitch.on::after{left:17px;background:#fff}
+
+.stage{flex:1;min-height:0;display:flex;border-bottom:1px solid var(--line)}
+.stage-l{flex:1;min-width:0;padding:20px 30px 12px 0;border-right:1px solid var(--line);display:flex;flex-direction:column}
+.stage-r{width:322px;flex:none;padding:20px 0 12px 30px;display:flex;flex-direction:column}
+.eqbody{display:flex;flex:1;min-height:0}
+.scale{width:26px;flex:none;display:flex;flex-direction:column;justify-content:space-between;padding:24px 0 20px;font:8.5px/1 "Cascadia Mono";color:var(--faint);text-align:right}
+.fadewrap{position:relative;flex:1;min-width:0;margin-left:16px}
+.gridlines{position:absolute;left:0;right:0;top:24px;bottom:20px;pointer-events:none}
+.gridlines i{position:absolute;left:0;right:0;height:1px;background:var(--line2)}
+.gridlines i.zero{background:var(--line)}
+.bands{position:relative;display:flex;height:100%}
+.band{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center}
+.band .val{height:24px;font-family:"Noto Serif SC";font-weight:600;font-size:14px;line-height:1;color:var(--ink)}
+.band .track{position:relative;flex:1;width:100%}
+.band .track .rail{position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(23,20,15,.22)}
+.band .track .fill{position:absolute;left:50%;width:1px;background:var(--red)}
+.band .track .cap{position:absolute;left:50%;width:28px;height:8px;margin-left:-14px;margin-top:-4px;background:var(--red);border-radius:1px;box-shadow:0 3px 6px rgba(23,20,15,.22)}
+.band .track .cap::after{content:"";position:absolute;left:5px;right:5px;top:3px;height:1px;background:rgba(255,255,255,.55)}
+.band .freq{height:20px;font:9px/20px "Cascadia Mono";color:var(--muted);letter-spacing:.2px}
+.footrow{flex:none;display:flex;align-items:center;gap:20px;padding-top:6px}
+.footrow .tlink{font-size:11px;border-bottom-color:var(--ink)}
+.footrow .note{margin-left:auto;font:8px/1 "Cascadia Mono";letter-spacing:.8px;color:var(--faint)}
+
+.eplist{margin-top:9px;display:flex;flex-direction:column}
+.eplist .prow{display:grid;grid-template-columns:22px 1fr 58px;align-items:center;height:23px;border-bottom:1px solid var(--line2);font-size:11.5px;color:var(--ink2)}
+.eplist .prow .no{font:8px/1 "Cascadia Mono";color:var(--faint)}
+.eplist .prow .pg{font:8px/1 "Cascadia Mono";color:var(--muted);text-align:right}
+.eplist .prow.active{box-shadow:inset 2px 0 0 var(--red);padding-left:9px}
+.eplist .prow.active .pn{color:var(--red);font-weight:700}
+.eplist .prow.active .no,.eplist .prow.active .pg{color:var(--red)}
+.mine{margin-top:auto;border-top:1px solid var(--line);padding-top:9px}
+.mine .mlabel{font:8.5px/1 "Cascadia Mono";letter-spacing:1.2px;color:var(--muted)}
+.mine .mrow{display:flex;gap:7px;margin-top:8px}
+.mine input{flex:1;min-width:0;height:31px;border:1px solid var(--line);background:transparent;padding:0 9px;font:11px "Noto Sans SC";color:var(--ink);outline:none}
+.mine input::placeholder{color:var(--faint)}
+.mine button{height:31px;padding:0 13px;background:var(--red);color:#fff;font-size:11px;border-radius:2px}
+
+.gameauto{height:148px;flex:none;display:flex;align-items:center;padding:18px 0}
+.ga-l{flex:1;min-width:0;padding-right:28px}
+.ga-l h2{font-family:"Noto Serif SC";font-weight:700;font-size:20px;display:flex;align-items:center;gap:10px}
+.ga-l h2 .st{font:400 10px/1 "Noto Sans SC";color:var(--muted);border:1px solid var(--line);padding:4px 7px}
+.ga-l p{font-size:11px;line-height:1.65;color:var(--muted);margin-top:8px;max-width:390px}
+.ga-l .onbox{margin-top:9px}
+.ga-m{width:222px;flex:none;border-left:1px solid var(--line);padding-left:26px}
+.ga-m .fl{font:8px/1 "Cascadia Mono";letter-spacing:1.4px;color:var(--muted)}
+.ga-m .fv{font-size:14px;margin-top:9px;display:flex;align-items:center;gap:8px}
+.ga-m .fv span{font-size:9.5px;color:var(--muted);border:1px solid var(--line);padding:3px 6px}
+.ga-m .fs{font-size:10px;color:var(--faint);margin-top:6px}
+.ga-r{width:250px;flex:none;border-left:1px solid var(--line);padding-left:26px;display:flex;flex-direction:column;gap:10px}
+.ga-r .rbtn{height:34px;justify-content:center;font-size:12px;width:100%}
+.ga-r label{display:flex;align-items:center;gap:9px;font-size:11px;color:var(--ink2)}
+.chk{width:13px;height:13px;flex:none;border:1px solid var(--ink);display:grid;place-items:center}
+.chk.on{background:var(--red);border-color:var(--red)}
+.chk svg{width:9px;height:9px;stroke:#fff;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+</style>
+</head>
+<body>
+<div class="win">
+
+  <aside class="index">
+    <div class="brand">
+      <img src="../assets/logo-z.png" alt="朱雀 Hub">
+      <div><b>竹林鸟朱雀</b><span>ZHUB HUB</span></div>
+    </div>
+    <nav class="idxnav">
+      <a class="idx" href="#"><span class="no">01</span><span><span class="zh">概览</span><span class="en">Overview</span></span><span class="arrow">→</span></a>
+      <a class="idx" href="#"><span class="no">02</span><span><span class="zh">音效</span><span class="en">Xear FX</span></span><span class="arrow">→</span></a>
+      <a class="idx active" href="#"><span class="no">03</span><span><span class="zh">均衡器</span><span class="en">Equalizer</span></span><span class="arrow">→</span></a>
+      <a class="idx" href="#"><span class="no">04</span><span><span class="zh">麦克风</span><span class="en">Microphone</span></span><span class="arrow">→</span></a>
+      <a class="idx" href="#"><span class="no">05</span><span><span class="zh">设置</span><span class="en">Settings</span></span><span class="arrow">→</span></a>
+    </nav>
+    <div class="ifoot">
+      <a class="fblink" href="#"><svg viewBox="0 0 24 24"><path d="M21 14.5a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>反馈与建议</a>
+      <div class="ver"><b>v2.0.9</b> · 非官方驱动面板<br>Windows 10 / 11</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="meta">
+      <div class="pgno"><b>第 03 页</b><span>/</span>共 05 页</div>
+      <div class="mright">
+        <span class="mstat"><i></i>音效已生效</span>
+        <button class="tbtn">修复音效</button>
+        <button class="tbtn">配置广场</button>
+        <div class="wctl">
+          <span class="wc"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></span>
+          <span class="wc"><svg viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6"/></svg></span>
+          <span class="wc x"><svg viewBox="0 0 12 12"><path d="m2.5 2.5 7 7M9.5 2.5l-7 7"/></svg></span>
+        </div>
+      </div>
+    </header>
+
+    <section class="eqhead">
+      <div class="kicker">03 / 均衡器 — EQUALIZER</div>
+      <h1>均衡器<span class="dot">.</span></h1>
+      <div class="eright">
+        <div class="cur">3A通用</div>
+        <div class="lab">10 段图形均衡<b>31 Hz — 16 kHz · ±20 dB</b></div>
+        <div class="onbox">均衡器已开启<span class="cswitch on"></span></div>
+      </div>
+    </section>
+
+    <section class="stage">
+      <div class="stage-l">
+        <div class="eqbody">
+          <div class="scale"><span>+20</span><span>+10</span><span>0</span><span>-10</span><span>-20</span></div>
+          <div class="fadewrap">
+            <div class="gridlines"><i style="top:0"></i><i style="top:25%"></i><i class="zero" style="top:50%"></i><i style="top:75%"></i><i style="top:100%"></i></div>
+            <div class="bands">
+              <div class="band"><div class="val">0</div><div class="track"><span class="rail"></span><span class="cap" style="top:50%"></span></div><div class="freq">31</div></div>
+              <div class="band"><div class="val">0</div><div class="track"><span class="rail"></span><span class="cap" style="top:50%"></span></div><div class="freq">63</div></div>
+              <div class="band"><div class="val">+1</div><div class="track"><span class="rail"></span><span class="fill" style="top:47.5%;height:2.5%"></span><span class="cap" style="top:47.5%"></span></div><div class="freq">125</div></div>
+              <div class="band"><div class="val">+1</div><div class="track"><span class="rail"></span><span class="fill" style="top:47.5%;height:2.5%"></span><span class="cap" style="top:47.5%"></span></div><div class="freq">250</div></div>
+              <div class="band"><div class="val">+2</div><div class="track"><span class="rail"></span><span class="fill" style="top:45%;height:5%"></span><span class="cap" style="top:45%"></span></div><div class="freq">500</div></div>
+              <div class="band"><div class="val">+3</div><div class="track"><span class="rail"></span><span class="fill" style="top:42.5%;height:7.5%"></span><span class="cap" style="top:42.5%"></span></div><div class="freq">1k</div></div>
+              <div class="band"><div class="val">+2</div><div class="track"><span class="rail"></span><span class="fill" style="top:45%;height:5%"></span><span class="cap" style="top:45%"></span></div><div class="freq">2k</div></div>
+              <div class="band"><div class="val">+1</div><div class="track"><span class="rail"></span><span class="fill" style="top:47.5%;height:2.5%"></span><span class="cap" style="top:47.5%"></span></div><div class="freq">4k</div></div>
+              <div class="band"><div class="val">0</div><div class="track"><span class="rail"></span><span class="cap" style="top:50%"></span></div><div class="freq">8k</div></div>
+              <div class="band"><div class="val">-1</div><div class="track"><span class="rail"></span><span class="fill" style="top:50%;height:2.5%"></span><span class="cap" style="top:52.5%"></span></div><div class="freq">16k</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="footrow">
+          <a class="tlink" href="#">重置</a>
+          <a class="tlink" href="#">保存为我的曲线</a>
+          <span class="note">OFFICIAL EQPRESET · 与官方驱动共用配置</span>
+        </div>
+      </div>
+
+      <div class="stage-r">
+        <div class="shead">
+          <h2>官方预设</h2><span class="tag">12 组 · 切换即写入耳机</span>
+        </div>
+        <div class="eplist">
+          <div class="prow active"><span class="no">01</span><span class="pn">3A通用</span><span class="pg">+3 / -1</span></div>
+          <div class="prow"><span class="no">02</span><span class="pn">无畏契约</span><span class="pg">+5 / -4</span></div>
+          <div class="prow"><span class="no">03</span><span class="pn">三角洲烽火</span><span class="pg">+5 / -3</span></div>
+          <div class="prow"><span class="no">04</span><span class="pn">三角洲全面</span><span class="pg">+6 / -3</span></div>
+          <div class="prow"><span class="no">05</span><span class="pn">PUBG</span><span class="pg">+4 / -4</span></div>
+          <div class="prow"><span class="no">06</span><span class="pn">CS2</span><span class="pg">+5 / -3</span></div>
+          <div class="prow"><span class="no">07</span><span class="pn">CF</span><span class="pg">+6 / -5</span></div>
+          <div class="prow"><span class="no">08</span><span class="pn">APEX</span><span class="pg">+5 / -4</span></div>
+          <div class="prow"><span class="no">09</span><span class="pn">和平精英</span><span class="pg">+3 / -4</span></div>
+          <div class="prow"><span class="no">10</span><span class="pn">暗区突围</span><span class="pg">+4 / -2</span></div>
+          <div class="prow"><span class="no">11</span><span class="pn">永劫无间</span><span class="pg">+4 / -3</span></div>
+          <div class="prow"><span class="no">12</span><span class="pn">守望先锋</span><span class="pg">+3 / -3</span></div>
+        </div>
+        <div class="mine">
+          <div class="mlabel">我的曲线 / MY CURVES</div>
+          <div class="mrow">
+            <input type="text" placeholder="曲线名称">
+            <button>保存</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="gameauto">
+      <div class="ga-l">
+        <h2>游戏自动均衡 <span class="st">已关闭</span></h2>
+        <p>绑定游戏进程后，前台命中自动切换曲线（连续 3 秒防抖）；退出或切走超 10 秒自动恢复。</p>
+        <div class="onbox">启用自动切换<span class="cswitch"></span></div>
+      </div>
+      <div class="ga-m">
+        <div class="fl">CURRENT FOREGROUND</div>
+        <div class="fv">msedge.exe <span>未绑定</span></div>
+        <div class="fs">当前前台程序 · 尚未绑定任何游戏</div>
+      </div>
+      <div class="ga-r">
+        <button class="rbtn">添加绑定<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <label><span class="chk on"><svg viewBox="0 0 12 12"><path d="m2.5 6.2 2.4 2.4 4.6-5"/></svg></span>离开游戏后恢复曲线</label>
+        <label><span class="chk on"><svg viewBox="0 0 12 12"><path d="m2.5 6.2 2.4 2.4 4.6-5"/></svg></span>切换时弹出提示</label>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span>均衡器 — <b>3A通用</b> · 10 段图形均衡 · 与官方驱动共用配置</span>
+      <span class="r"><span>v2.0.9</span><span>竹林鸟朱雀 Hub</span></span>
+    </footer>
+  </div>
+</div>
+</body>
+</html>

@@ -69,7 +69,7 @@ namespace ZhubHub
             if (_ovManageBtn != null)
             {
                 _ovManageBtn.Text = _ovManage ? "完成" : "管理";
-                _ovManageBtn.Foreground = new SolidColorBrush(_ovManage ? CAccent : CMuted);
+                _ovManageBtn.Foreground = Theme.Brush(_ovManage ? CAccent : CMuted);
                 _ovManageBtn.FontWeight = _ovManage ? FontWeights.SemiBold : FontWeights.Normal;
             }
             RefreshOvHint();
@@ -82,7 +82,7 @@ namespace ZhubHub
             if (_ovManage)
             {
                 _ovEqHint.Text = "拖动卡片排序 · 点 × 从概览移除 · 最多 12 张";
-                _ovEqHint.Foreground = new SolidColorBrush(CFaint);
+                _ovEqHint.Foreground = Theme.Brush(CFaint);
                 return;
             }
             if (_gameActiveExe != null)
@@ -96,11 +96,11 @@ namespace ZhubHub
                         break;
                     }
                 _ovEqHint.Text = "自动切换中 · " + disp + " → " + _settings.EqPreset;
-                _ovEqHint.Foreground = new SolidColorBrush(CAccent);
+                _ovEqHint.Foreground = Theme.Brush(CAccent);
                 return;
             }
             _ovEqHint.Text = "点一下换整套曲线，立即写入耳机";
-            _ovEqHint.Foreground = new SolidColorBrush(CFaint);
+            _ovEqHint.Foreground = Theme.Brush(CFaint);
         }
 
         private void ToggleOvManage()
@@ -142,9 +142,9 @@ namespace ZhubHub
                 b.CornerRadius = new CornerRadius(12);
                 b.Padding = new Thickness(6, 8, 6, 7);
                 b.Margin = new Thickness(0, 0, 8, 8);
-                b.Background = new SolidColorBrush(active ? CAccent : Color.FromRgb(0xF7, 0xF9, 0xFC));
+                b.Background = Theme.Brush(active ? CAccent : Theme.C(0xF7, 0xF9, 0xFC));
                 b.BorderThickness = new Thickness(1);
-                b.BorderBrush = new SolidColorBrush(active ? CAccent : CLine);
+                b.BorderBrush = Theme.Brush(active ? CAccent : CLine);
                 b.Cursor = _ovManage ? Cursors.SizeAll : (bt ? Cursors.Arrow : Cursors.Hand);
 
                 var sp = new StackPanel();
@@ -161,7 +161,7 @@ namespace ZhubHub
                     g.Text = "";
                     g.FontFamily = new FontFamily("Segoe MDL2 Assets");
                     g.FontSize = 24;
-                    g.Foreground = new SolidColorBrush(active ? Colors.White : CMuted);
+                    g.Foreground = Theme.Brush(active ? Colors.White : CMuted);
                     icon = g;
                 }
                 icon.HorizontalAlignment = HorizontalAlignment.Center;
@@ -173,7 +173,7 @@ namespace ZhubHub
                 t.Margin = new Thickness(0, 7, 0, 0);
                 t.TextTrimming = TextTrimming.CharacterEllipsis;
                 t.TextAlignment = TextAlignment.Center;
-                t.Foreground = new SolidColorBrush(active ? Colors.White : CFg);
+                t.Foreground = Theme.Brush(active ? Colors.White : CFg);
                 if (active) t.FontWeight = FontWeights.SemiBold;
                 sp.Children.Add(t);
 
@@ -186,7 +186,7 @@ namespace ZhubHub
                     var grip = new TextBlock();
                     grip.Text = "\u283F";
                     grip.FontSize = 12;
-                    grip.Foreground = new SolidColorBrush(active ? Colors.White : CMuted);
+                    grip.Foreground = Theme.Brush(active ? Colors.White : CMuted);
                     grip.HorizontalAlignment = HorizontalAlignment.Left;
                     grip.VerticalAlignment = VerticalAlignment.Top;
                     grip.Margin = new Thickness(2, -2, 0, 0);
@@ -197,7 +197,7 @@ namespace ZhubHub
                     var badge = new Border();
                     badge.Width = 18; badge.Height = 18;
                     badge.CornerRadius = new CornerRadius(9);
-                    badge.Background = new SolidColorBrush(Color.FromArgb(0xE6, 0xC0, 0x39, 0x2B));
+                    badge.Background = Theme.Brush(Theme.C(0xE6, 0xC0, 0x39, 0x2B));
                     badge.HorizontalAlignment = HorizontalAlignment.Right;
                     badge.VerticalAlignment = VerticalAlignment.Top;
                     badge.Margin = new Thickness(0, -2, -2, 0);
@@ -249,9 +249,9 @@ namespace ZhubHub
                 add.CornerRadius = new CornerRadius(12);
                 add.Padding = new Thickness(6, 8, 6, 7);
                 add.Margin = new Thickness(0, 0, 8, 8);
-                add.Background = new SolidColorBrush(Color.FromRgb(0xFB, 0xFC, 0xFE));
+                add.Background = Theme.Brush(Theme.C(0xFB, 0xFC, 0xFE));
                 add.BorderThickness = new Thickness(1);
-                add.BorderBrush = new SolidColorBrush(CLine);
+                add.BorderBrush = Theme.Brush(CLine);
                 add.Cursor = Cursors.Hand;
                 var asp = new StackPanel();
                 asp.HorizontalAlignment = HorizontalAlignment.Center;
@@ -259,14 +259,14 @@ namespace ZhubHub
                 plus.Text = "";
                 plus.FontFamily = new FontFamily("Segoe MDL2 Assets");
                 plus.FontSize = 20;
-                plus.Foreground = new SolidColorBrush(CMuted);
+                plus.Foreground = Theme.Brush(CMuted);
                 plus.HorizontalAlignment = HorizontalAlignment.Center;
                 asp.Children.Add(plus);
                 var at = new TextBlock();
                 at.Text = "添加曲线";
                 at.FontSize = 11;
                 at.Margin = new Thickness(0, 7, 0, 0);
-                at.Foreground = new SolidColorBrush(CMuted);
+                at.Foreground = Theme.Brush(CMuted);
                 at.HorizontalAlignment = HorizontalAlignment.Center;
                 asp.Children.Add(at);
                 add.Child = asp;
@@ -341,7 +341,7 @@ namespace ZhubHub
             _dndScale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
 
             var sh = new System.Windows.Media.Effects.DropShadowEffect();
-            sh.Color = Color.FromRgb(0x1F, 0x33, 0x52);
+            sh.Color = Theme.C(0x1F, 0x33, 0x52);
             sh.BlurRadius = 22;
             sh.ShadowDepth = 7;
             sh.Direction = 270;
@@ -608,19 +608,19 @@ namespace ZhubHub
             ht.Text = "添加概览卡片";
             ht.FontSize = 15;
             ht.FontWeight = FontWeights.SemiBold;
-            ht.Foreground = new SolidColorBrush(CFg);
+            ht.Foreground = Theme.Brush(CFg);
             hleft.Children.Add(ht);
             var hs = new TextBlock();
             hs.Text = "从未显示的官方预设与我的曲线里选，或导入 .json";
             hs.FontSize = 10.5;
             hs.Margin = new Thickness(0, 4, 0, 0);
-            hs.Foreground = new SolidColorBrush(CFaint);
+            hs.Foreground = Theme.Brush(CFaint);
             hleft.Children.Add(hs);
             head.Children.Add(hleft);
             var x = new Border();
             x.Width = 28; x.Height = 28;
             x.CornerRadius = new CornerRadius(14);
-            x.Background = new SolidColorBrush(Color.FromRgb(0xF2, 0xF4, 0xF7));
+            x.Background = Theme.Brush(Theme.C(0xF2, 0xF4, 0xF7));
             x.Cursor = Cursors.Hand;
             x.HorizontalAlignment = HorizontalAlignment.Right;
             x.VerticalAlignment = VerticalAlignment.Top;
@@ -628,7 +628,7 @@ namespace ZhubHub
             xt.Text = "";
             xt.FontFamily = new FontFamily("Segoe MDL2 Assets");
             xt.FontSize = 10;
-            xt.Foreground = new SolidColorBrush(CMuted);
+            xt.Foreground = Theme.Brush(CMuted);
             xt.HorizontalAlignment = HorizontalAlignment.Center;
             xt.VerticalAlignment = VerticalAlignment.Center;
             x.Child = xt;
@@ -649,14 +649,14 @@ namespace ZhubHub
             var import = new Border();
             import.CornerRadius = new CornerRadius(10);
             import.Padding = new Thickness(10, 9, 10, 9);
-            import.Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF9, 0xFC));
+            import.Background = Theme.Brush(Theme.C(0xF7, 0xF9, 0xFC));
             import.BorderThickness = new Thickness(1);
-            import.BorderBrush = new SolidColorBrush(CLine);
+            import.BorderBrush = Theme.Brush(CLine);
             import.Cursor = Cursors.Hand;
             var it = new TextBlock();
             it.Text = "导入 .json 曲线文件…";
             it.FontSize = 12;
-            it.Foreground = new SolidColorBrush(CFg);
+            it.Foreground = Theme.Brush(CFg);
             it.HorizontalAlignment = HorizontalAlignment.Center;
             import.Child = it;
             Grid.SetRow(import, 2);
@@ -690,7 +690,7 @@ namespace ZhubHub
                     em.Text = "没有可添加的曲线：官方预设已全部显示，也没有未显示的自定义曲线。可先导入 .json 或在均衡器页保存一条曲线。";
                     em.FontSize = 11.5;
                     em.TextWrapping = TextWrapping.Wrap;
-                    em.Foreground = new SolidColorBrush(CFaint);
+                    em.Foreground = Theme.Brush(CFaint);
                     em.Margin = new Thickness(0, 8, 0, 8);
                     list.Children.Add(em);
                 }
@@ -712,7 +712,7 @@ namespace ZhubHub
             t.Text = text;
             t.FontSize = 11;
             t.FontWeight = FontWeights.SemiBold;
-            t.Foreground = new SolidColorBrush(CMuted);
+            t.Foreground = Theme.Brush(CMuted);
             t.Margin = new Thickness(0, 6, 0, 6);
             return t;
         }
@@ -723,7 +723,7 @@ namespace ZhubHub
             row.CornerRadius = new CornerRadius(10);
             row.Padding = new Thickness(10, 7, 10, 7);
             row.Margin = new Thickness(0, 0, 0, 6);
-            row.Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF9, 0xFC));
+            row.Background = Theme.Brush(Theme.C(0xF7, 0xF9, 0xFC));
             row.Cursor = Cursors.Hand;
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition());
@@ -741,7 +741,7 @@ namespace ZhubHub
                 gg.Text = "";
                 gg.FontFamily = new FontFamily("Segoe MDL2 Assets");
                 gg.FontSize = 17;
-                gg.Foreground = new SolidColorBrush(CMuted);
+                gg.Foreground = Theme.Brush(CMuted);
                 ic = gg;
             }
             ic.VerticalAlignment = VerticalAlignment.Center;
@@ -751,7 +751,7 @@ namespace ZhubHub
             nt.FontSize = 12.5;
             nt.Margin = new Thickness(9, 0, 0, 0);
             nt.VerticalAlignment = VerticalAlignment.Center;
-            nt.Foreground = new SolidColorBrush(CFg);
+            nt.Foreground = Theme.Brush(CFg);
             nt.TextTrimming = TextTrimming.CharacterEllipsis;
             left.Children.Add(nt);
             Grid.SetColumn(left, 0);
@@ -759,12 +759,12 @@ namespace ZhubHub
             var pill = new Border();
             pill.CornerRadius = new CornerRadius(9);
             pill.Padding = new Thickness(9, 3, 9, 3);
-            pill.Background = new SolidColorBrush(Color.FromRgb(0xFD, 0xEC, 0xEA));
+            pill.Background = Theme.Brush(Theme.C(0xFD, 0xEC, 0xEA));
             pill.VerticalAlignment = VerticalAlignment.Center;
             var pt = new TextBlock();
             pt.Text = "添加";
             pt.FontSize = 11;
-            pt.Foreground = new SolidColorBrush(CAccent);
+            pt.Foreground = Theme.Brush(CAccent);
             pill.Child = pt;
             Grid.SetColumn(pill, 1);
             g.Children.Add(pill);

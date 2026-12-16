@@ -100,7 +100,10 @@
 
       <Grid Grid.Row="3" Margin="0,10,0,0">
         <TextBlock x:Name="eqState" Text="" FontSize="11" Foreground="{StaticResource Accent}"/>
-        <TextBlock Text="31 Hz — 16 kHz · 官方 EQPreset" FontSize="10.5" Foreground="#B4BAC0" HorizontalAlignment="Right"/>
+        <Border x:Name="btnEqGuide" HorizontalAlignment="Right" Background="Transparent" Cursor="Hand"
+                ToolTip="查看 10 个频段分别负责什么声音，以及提升 / 降低的建议">
+          <TextBlock Text="31 Hz — 16 kHz · 频段说明 ›" FontSize="10.5" Foreground="{StaticResource Accent}"/>
+        </Border>
       </Grid>
     </Grid>
   </Border>
@@ -110,26 +113,48 @@
     <Grid>
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
 
       <StackPanel Grid.Row="0">
-        <TextBlock Text="官方预设" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Fg}"/>
-        <TextBlock Text="ZhuAudio 驱动内置 12 组，切换即写入耳机" FontSize="10.5" Foreground="{StaticResource Faint}" Margin="0,5,0,0"/>
+        <TextBlock Text="均衡曲线" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Fg}"/>
+        <TextBlock Text="我的曲线与官方预设，点选即写入耳机" FontSize="10.5" Foreground="{StaticResource Faint}" Margin="0,5,0,0"/>
       </StackPanel>
 
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+      <!-- 分组切换：我的曲线 / 官方预设 -->
+      <Border Grid.Row="1" Background="{StaticResource Chip}" BorderBrush="#E2E7ED" BorderThickness="1" CornerRadius="11" Padding="3" Margin="0,12,0,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border x:Name="eqTabOfficial" CornerRadius="8" Padding="8,6" Cursor="Hand" Background="{StaticResource Accent}">
+            <TextBlock x:Name="eqTabOfficialText" Text="官方预设" FontSize="11.5" TextAlignment="Center"
+                       Foreground="#FFFFFF" VerticalAlignment="Center"/>
+          </Border>
+          <Border x:Name="eqTabCustom" Grid.Column="1" CornerRadius="8" Padding="8,6" Cursor="Hand" Background="Transparent">
+            <TextBlock x:Name="eqTabCustomText" Text="我的曲线" FontSize="11.5" TextAlignment="Center"
+                       Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+          </Border>
+        </Grid>
+      </Border>
+
+      <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
         <StackPanel>
-          <StackPanel x:Name="eqPresets"/>
-          <TextBlock Text="我的曲线" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Fg}" Margin="2,14,0,0"/>
-          <TextBlock x:Name="eqMyEmpty" Text="还没有保存的曲线：调好推子后点下方「保存曲线」" FontSize="10.5"
-                     Foreground="#B4BAC0" TextWrapping="Wrap" Margin="2,6,0,0"/>
-          <StackPanel x:Name="eqMyPresets"/>
+          <StackPanel x:Name="eqOfficialPanel">
+            <StackPanel x:Name="eqPresets"/>
+          </StackPanel>
+          <StackPanel x:Name="eqMyPanel" Visibility="Collapsed">
+            <TextBlock x:Name="eqMyEmpty" Text="还没有保存的曲线：调好推子后点下方「保存曲线」" FontSize="10.5"
+                       Foreground="#B4BAC0" TextWrapping="Wrap" Margin="2,2,0,0"/>
+            <StackPanel x:Name="eqMyPresets"/>
+          </StackPanel>
         </StackPanel>
       </ScrollViewer>
 
-      <StackPanel Grid.Row="2" Margin="0,10,0,0">
+      <StackPanel Grid.Row="3" Margin="0,10,0,0">
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
@@ -209,4 +234,38 @@
       </Grid>
     </StackPanel>
   </Border>
+
+  <!-- 频段说明浮层：第一次调整均衡器也能看懂每个频段管什么声音 -->
+  <Grid x:Name="eqGuide" Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Grid.ColumnSpan="3"
+        Visibility="Collapsed" Background="#FCFDFE">
+    <Border Background="{StaticResource GlassFill}" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="18" Padding="24,20">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid Grid.Row="0">
+          <StackPanel>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource Accent}" VerticalAlignment="Center"/>
+              <TextBlock Text="频段说明" FontSize="17" FontWeight="Bold" Foreground="{StaticResource Fg}" Margin="9,0,0,0"/>
+            </StackPanel>
+            <TextBlock Text="想让哪类声音更突出就提升对应频段，想减弱或避免浑浊就降低；每次建议先调 1–3 dB，边听边调。"
+                       FontSize="11.5" Foreground="{StaticResource Faint}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+          </StackPanel>
+          <Border x:Name="btnEqGuideClose" Width="30" Height="30" CornerRadius="10" Background="Transparent" Cursor="Hand"
+                  HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip="关闭频段说明">
+            <TextBlock Text="&#xE8BB;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{StaticResource Muted}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+        </Grid>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,14,0,0">
+          <UniformGrid x:Name="eqGuideList" Columns="2"/>
+        </ScrollViewer>
+        <TextBlock Grid.Row="2" Text="提示：拖动任意推子时会实时显示当前 dB 值；关闭均衡器总开关后耳机不做任何均衡处理。"
+                   FontSize="10.5" Foreground="{StaticResource Faint}" Margin="0,10,0,0"/>
+      </Grid>
+    </Border>
+  </Grid>
 </Grid>

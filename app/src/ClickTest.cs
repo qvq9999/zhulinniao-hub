@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -42,12 +43,245 @@ namespace ZhubHub
             finally { if (attached) AttachThreadInput(cur, fgThread, false); }
         }
 
+        private static FrameworkElement FindNamed(DependencyObject root, string name)
+        {
+            if (root == null) return null;
+            FrameworkElement fe = root as FrameworkElement;
+            if (fe != null && fe.Name == name) return fe;
+            int n = 0;
+            try { n = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); } catch { n = 0; }
+            for (int i = 0; i < n; i++)
+            {
+                DependencyObject ch = null;
+                try { ch = System.Windows.Media.VisualTreeHelper.GetChild(root, i); } catch { }
+                FrameworkElement r = FindNamed(ch, name);
+                if (r != null) return r;
+            }
+            return null;
+        }
+
         public static void Run(Window win, MainUi ui, string mode, string outPath)
         {
             win.Loaded += delegate
             {
                 win.Dispatcher.BeginInvoke(new Action(delegate
                 {
+                    if (mode == "fbadmin")
+                    {
+                        var entry = FindNamed(win, "fbAdminEntry") as Border;
+                        var mask = FindNamed(win, "fbAdminMask") as FrameworkElement;
+                        var close = FindNamed(win, "fbAdminClose") as Border;
+                        if (entry == null || mask == null || close == null)
+                        {
+                            File.WriteAllText(outPath, "not_found");
+                            ui.ForceClose();
+                            return;
+                        }
+                        var e1 = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                        e1.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                        entry.RaiseEvent(e1);
+                        bool shown = mask.Visibility == Visibility.Visible;
+                        var e2 = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                        e2.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                        close.RaiseEvent(e2);
+                        bool hidden = mask.Visibility == Visibility.Collapsed;
+                        File.WriteAllText(outPath, "shown=" + shown + " hidden=" + hidden);
+                        ui.ForceClose();
+                        return;
+                    }
+
+                    if (mode == "motion")
+                    {
+                        var nav2 = FindNamed(win, "nav2") as Border;
+                        var host = FindNamed(win, "pageHost") as ContentControl;
+                        if (nav2 == null || host == null)
+                        {
+                            File.WriteAllText(outPath, "not_found");
+                            ui.ForceClose();
+                            return;
+                        }
+                        var down = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                        down.RoutedEvent = UIElement.PreviewMouseDownEvent;
+                        nav2.RaiseEvent(down);
+                        bool pressed = nav2.RenderTransform is System.Windows.Media.ScaleTransform;
+                        var upPrev = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                        upPrev.RoutedEvent = UIElement.PreviewMouseUpEvent;
+                        nav2.RaiseEvent(upPrev);
+                        string dbg = "";
+                        var click = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                        click.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                        nav2.RaiseEvent(click);
+
+                        var t1 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(45) };
+                        t1.Tick += delegate
+                        {
+                            t1.Stop();
+                            FrameworkElement page = host.Content as FrameworkElement;
+                            bool animating = page != null && (page.Opacity < 0.99 || page.RenderTransform is System.Windows.Media.TranslateTransform);
+                            try { if (page != null) Shots.Capture(page, outPath + "-mid.png"); } catch { }
+                            var t2 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(420) };
+                            t2.Tick += delegate
+                            {
+                                t2.Stop();
+                                FrameworkElement pg = host.Content as FrameworkElement;
+                                bool settled = pg != null && pg.Opacity > 0.99 && pg.RenderTransform == null;
+                                File.WriteAllText(outPath, "pressed=" + pressed + " page=" + (pg != null) + " animating=" + animating + " settled=" + settled + dbg);
+                                ui.ForceClose();
+                            };
+                            t2.Start();
+                        };
+                        t1.Start();
+                        return;
+                    }
+
+                    if (mode == "eqview")
+                    {
+                        AppSettings.SuppressSave = true;
+                        var t0 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+                        t0.Tick += delegate
+                        {
+                            t0.Stop();
+                            string r = "page=" + (ui.DebugFind("eqTabCustom") != null) + "," + (ui.DebugFind("eqTabOfficial") != null);
+                            try { Shots.Capture((FrameworkElement)win.Content, outPath + "-default.png"); } catch { }
+                            var guide = ui.DebugFind("eqGuide") as Grid;
+                            var btnGuide = ui.DebugFind("btnEqGuide") as Border;
+                            if (btnGuide != null) { var e = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left); e.RoutedEvent = UIElement.MouseLeftButtonUpEvent; btnGuide.RaiseEvent(e); }
+                            r += " guide=" + (guide != null && guide.Visibility == Visibility.Visible);
+                            var tg = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
+                            tg.Tick += delegate
+                            {
+                                tg.Stop();
+                                try { Shots.Capture((FrameworkElement)win.Content, outPath + "-guide.png"); } catch { }
+                                var btnClose = ui.DebugFind("btnEqGuideClose") as Border;
+                                if (btnClose != null) { var e2 = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left); e2.RoutedEvent = UIElement.MouseLeftButtonUpEvent; btnClose.RaiseEvent(e2); }
+                                var tabC = ui.DebugFind("eqTabCustom") as Border;
+                                if (tabC != null) { var e3 = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left); e3.RoutedEvent = UIElement.MouseLeftButtonUpEvent; tabC.RaiseEvent(e3); }
+                                var myPanel = ui.DebugFind("eqMyPanel") as StackPanel;
+                                r += " customTab=" + (myPanel != null && myPanel.Visibility == Visibility.Visible);
+                                var t1 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+                                t1.Tick += delegate
+                                {
+                                    t1.Stop();
+                                    try { Shots.Capture((FrameworkElement)win.Content, outPath + "-custom2.png"); } catch { }
+                                    AppSettings.SuppressSave = false;
+                                    File.WriteAllText(outPath, r);
+                                    ui.ForceClose();
+                                };
+                                t1.Start();
+                            };
+                            tg.Start();
+                        };
+                        t0.Start();
+                        return;
+                    }
+
+                    if (mode == "idle")
+                    {
+                        AppSettings.SuppressSave = true;
+                        string r0 = "", r1 = "", r2 = "";
+                        var t0 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+                        t0.Tick += delegate
+                        {
+                            t0.Stop();
+                            r0 = ui.DebugIdleReport();
+                            ui.DebugSelectNav(2);
+                            var t1 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+                            t1.Tick += delegate
+                            {
+                                t1.Stop();
+                                r1 = ui.DebugIdleReport();
+                                ui.DebugSelectNav(0);
+                                var t2 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+                                t2.Tick += delegate
+                                {
+                                    t2.Stop();
+                                    r2 = ui.DebugIdleReport();
+                                    AppSettings.SuppressSave = false;
+                                    File.WriteAllText(outPath, "startup=" + r0 + " | eq=" + r1 + " | overview=" + r2);
+                                    ui.ForceClose();
+                                };
+                                t2.Start();
+                            };
+                            t1.Start();
+                        };
+                        t0.Start();
+                        return;
+                    }
+
+                    if (mode == "darknav")
+                    {
+                        var n4 = FindNamed(win, "nav4") as FrameworkElement;
+                        var n3 = FindNamed(win, "nav3") as FrameworkElement;
+                        if (n4 == null || n3 == null) { File.WriteAllText(outPath, "not_found"); ui.ForceClose(); return; }
+                        var c4 = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                        c4.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                        n4.RaiseEvent(c4);
+                        var tt = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+                        tt.Tick += delegate
+                        {
+                            tt.Stop();
+                            try { Shots.Capture((FrameworkElement)win.Content, outPath + "-set.png"); } catch { }
+                            var c3 = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                            c3.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                            n3.RaiseEvent(c3);
+                            var tt2 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+                            tt2.Tick += delegate
+                            {
+                                tt2.Stop();
+                                try { Shots.Capture((FrameworkElement)win.Content, outPath + "-mic.png"); } catch { }
+                                File.WriteAllText(outPath, "done dark=" + Theme.IsDark);
+                                ui.ForceClose();
+                            };
+                            tt2.Start();
+                        };
+                        tt.Start();
+                        return;
+                    }
+
+                    if (mode == "theme")
+                    {
+                        var segDark = FindNamed(win, "segThemeDark");
+                        var segLight = FindNamed(win, "segThemeLight");
+                        if (segDark == null || segLight == null)
+                        {
+                            File.WriteAllText(outPath, "not_found");
+                            ui.ForceClose();
+                            return;
+                        }
+                        bool before = Theme.IsDark;
+                        var a1 = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                        a1.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                        segDark.RaiseEvent(a1);
+                        var t = new DispatcherTimer();
+                        t.Interval = TimeSpan.FromMilliseconds(450);
+                        t.Tick += delegate
+                        {
+                            t.Stop();
+                            bool afterDark = Theme.IsDark;
+                            string ini = File.Exists(AppSettings.SettingsPath) ? File.ReadAllText(AppSettings.SettingsPath) : "";
+                            bool iniDark = ini.IndexOf("theme=dark", StringComparison.Ordinal) >= 0;
+                            if (!string.IsNullOrEmpty(outPath))
+                            {
+                                try { Shots.Capture((FrameworkElement)win.Content, outPath + ".png"); } catch { }
+                            }
+                            var a2 = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left);
+                            a2.RoutedEvent = UIElement.MouseLeftButtonUpEvent;
+                            segLight.RaiseEvent(a2);
+                            var t2 = new DispatcherTimer();
+                            t2.Interval = TimeSpan.FromMilliseconds(450);
+                            t2.Tick += delegate
+                            {
+                                t2.Stop();
+                                File.WriteAllText(outPath,
+                                    "before=" + before + " dark=" + afterDark + " iniDark=" + iniDark + " light=" + (!Theme.IsDark));
+                                ui.ForceClose();
+                            };
+                            t2.Start();
+                        };
+                        t.Start();
+                        return;
+                    }
+
                     if (mode == "eqon")
                     {
                         // 概览页均衡器总开关：点一下看界面状态和驱动里的值是否一起翻转，然后点回去复原

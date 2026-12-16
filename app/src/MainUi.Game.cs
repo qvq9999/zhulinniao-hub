@@ -47,20 +47,35 @@ namespace ZhubHub
 
         private void StartGameWatch()
         {
-            _gameTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            _gameTimer.Tick += delegate
+            // 没有开启联动或没有绑定游戏时完全不启动轮询，避免空闲时每 2 秒查一次前台进程
+            SyncGameWatch();
+        }
+
+        private void SyncGameWatch()
+        {
+            bool need = _settings != null && _settings.GameLink && _settings.GameBinds.Count > 0 && !_gameDebug;
+            if (!need)
             {
-                if (_gameDebug) return;
-                try
+                if (_gameTimer != null && _gameTimer.IsEnabled) _gameTimer.Stop();
+                return;
+            }
+            if (_gameTimer == null)
+            {
+                _gameTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                _gameTimer.Tick += delegate
                 {
-                    int pid;
-                    string fg = ForegroundExe(out pid);
-                    GameTick(fg, pid, DateTime.UtcNow);
-                    RefreshGameFg(fg);
-                }
-                catch { }
-            };
-            _gameTimer.Start();
+                    if (_gameDebug) return;
+                    try
+                    {
+                        int pid;
+                        string fg = ForegroundExe(out pid);
+                        GameTick(fg, pid, DateTime.UtcNow);
+                        RefreshGameFg(fg);
+                    }
+                    catch { }
+                };
+            }
+            if (!_gameTimer.IsEnabled) _gameTimer.Start();
         }
 
         private static string ForegroundExe(out int pid)
@@ -322,7 +337,7 @@ namespace ZhubHub
         private static void PaintSwitch(Border sw, System.Windows.Shapes.Ellipse thumb, bool on)
         {
             if (sw == null || thumb == null) return;
-            sw.Background = new SolidColorBrush(on ? CAccent : Color.FromRgb(0xD9, 0xDD, 0xE2));
+            sw.Background = Theme.Brush(on ? CAccent : Theme.C(0xD9, 0xDD, 0xE2));
             thumb.HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             thumb.Margin = on ? new Thickness(0, 0, 2, 0) : new Thickness(2, 0, 0, 0);
         }
@@ -336,6 +351,7 @@ namespace ZhubHub
 
         private void RefreshGameUi()
         {
+            SyncGameWatch();
             RefreshOverviewEqSub();
             FrameworkElement page = GamePage();
             if (page == null) return;
@@ -361,14 +377,14 @@ namespace ZhubHub
                             break;
                         }
                     state.Text = "自动切换中 · " + disp + " → 「" + curve + "」";
-                    state.Foreground = new SolidColorBrush(CAccent);
+                    state.Foreground = Theme.Brush(CAccent);
                 }
                 else
                 {
                     state.Text = "正在监测前台窗口 · 每 2 秒";
-                    state.Foreground = new SolidColorBrush(CFaint);
+                    state.Foreground = Theme.Brush(CFaint);
                 }
-                if (!_settings.GameLink || _gameActiveExe == null) state.Foreground = new SolidColorBrush(CFaint);
+                if (!_settings.GameLink || _gameActiveExe == null) state.Foreground = Theme.Brush(CFaint);
             }
 
             var count = page.FindName("gameBindCount") as TextBlock;
@@ -432,7 +448,7 @@ namespace ZhubHub
                 row.CornerRadius = new CornerRadius(12);
                 row.Padding = new Thickness(12, 10, 12, 10);
                 row.Margin = new Thickness(0, 0, 0, 8);
-                row.Background = new SolidColorBrush(active ? CAccentSoft : CChip);
+                row.Background = Theme.Brush(active ? CAccentSoft : CChip);
                 row.Cursor = Cursors.Hand;
                 row.Tag = exe;
 
@@ -446,8 +462,8 @@ namespace ZhubHub
                 var iconHost = new Border();
                 iconHost.Width = 38; iconHost.Height = 38;
                 iconHost.CornerRadius = new CornerRadius(10);
-                iconHost.Background = Brushes.White;
-                iconHost.BorderBrush = new SolidColorBrush(CLine);
+                iconHost.Background = Theme.CardBrush;
+                iconHost.BorderBrush = Theme.Brush(CLine);
                 iconHost.BorderThickness = new Thickness(1);
                 iconHost.VerticalAlignment = VerticalAlignment.Center;
                 ImageSource ic = ExeIcon(path);
@@ -467,7 +483,7 @@ namespace ZhubHub
                     glyph.Text = "\uE7FC";
                     glyph.FontFamily = new FontFamily("Segoe MDL2 Assets");
                     glyph.FontSize = 16;
-                    glyph.Foreground = new SolidColorBrush(CMuted);
+                    glyph.Foreground = Theme.Brush(CMuted);
                     glyph.HorizontalAlignment = HorizontalAlignment.Center;
                     glyph.VerticalAlignment = VerticalAlignment.Center;
                     iconHost.Child = glyph;
@@ -482,13 +498,13 @@ namespace ZhubHub
                 t1.Text = display;
                 t1.FontSize = 13;
                 t1.FontWeight = FontWeights.SemiBold;
-                t1.Foreground = new SolidColorBrush(CFg);
+                t1.Foreground = Theme.Brush(CFg);
                 t1.TextTrimming = TextTrimming.CharacterEllipsis;
                 names.Children.Add(t1);
                 var t2 = new TextBlock();
                 t2.Text = exe;
                 t2.FontSize = 10.5;
-                t2.Foreground = new SolidColorBrush(CFaint);
+                t2.Foreground = Theme.Brush(CFaint);
                 t2.Margin = new Thickness(0, 2, 0, 0);
                 t2.TextTrimming = TextTrimming.CharacterEllipsis;
                 names.Children.Add(t2);
@@ -499,13 +515,13 @@ namespace ZhubHub
                 pill.CornerRadius = new CornerRadius(9);
                 pill.Padding = new Thickness(10, 4, 10, 4);
                 pill.VerticalAlignment = VerticalAlignment.Center;
-                pill.Background = curveOk ? Brushes.White : new SolidColorBrush(CAccentSoft);
-                pill.BorderBrush = new SolidColorBrush(curveOk ? CLine : CAccent);
+                pill.Background = curveOk ? Theme.CardBrush : Theme.Brush(CAccentSoft);
+                pill.BorderBrush = Theme.Brush(curveOk ? CLine : CAccent);
                 pill.BorderThickness = new Thickness(1);
                 var pt = new TextBlock();
                 pt.Text = curveOk ? curve : "曲线已失效";
                 pt.FontSize = 11;
-                pt.Foreground = new SolidColorBrush(curveOk ? CMuted : CAccent);
+                pt.Foreground = Theme.Brush(curveOk ? CMuted : CAccent);
                 pill.Child = pt;
                 Grid.SetColumn(pill, 2);
                 g.Children.Add(pill);
@@ -521,12 +537,12 @@ namespace ZhubHub
                 dg.Text = "\uE74D";
                 dg.FontFamily = new FontFamily("Segoe MDL2 Assets");
                 dg.FontSize = 12;
-                dg.Foreground = new SolidColorBrush(CFaint);
+                dg.Foreground = Theme.Brush(CFaint);
                 dg.HorizontalAlignment = HorizontalAlignment.Center;
                 dg.VerticalAlignment = VerticalAlignment.Center;
                 del.Child = dg;
-                del.MouseEnter += delegate { del.Background = new SolidColorBrush(CAccentSoft); dg.Foreground = new SolidColorBrush(CAccent); };
-                del.MouseLeave += delegate { del.Background = Brushes.Transparent; dg.Foreground = new SolidColorBrush(CFaint); };
+                del.MouseEnter += delegate { del.Background = Theme.Brush(CAccentSoft); dg.Foreground = Theme.Brush(CAccent); };
+                del.MouseLeave += delegate { del.Background = Brushes.Transparent; dg.Foreground = Theme.Brush(CFaint); };
                 string delExe = exe;
                 del.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e)
                 {
@@ -594,6 +610,7 @@ namespace ZhubHub
         private Window GlassDialog(FrameworkElement panel, string title, double w, double h)
         {
             var dlg = new Window();
+            Theme.Track(dlg);
             dlg.Title = title;
             dlg.Width = w; dlg.Height = h;
             dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -608,15 +625,15 @@ namespace ZhubHub
             shell.CornerRadius = new CornerRadius(16);
             shell.Margin = new Thickness(20);
             shell.BorderThickness = new Thickness(1);
-            shell.BorderBrush = new SolidColorBrush(CLine);
+            shell.BorderBrush = Theme.Brush(CLine);
             var bg = new LinearGradientBrush();
             bg.StartPoint = new Point(0, 0);
             bg.EndPoint = new Point(1, 1);
-            bg.GradientStops.Add(new GradientStop(Color.FromArgb(0xFB, 0xFF, 0xFF, 0xFF), 0));
-            bg.GradientStops.Add(new GradientStop(Color.FromArgb(0xEC, 0xFF, 0xFF, 0xFF), 1));
+            bg.GradientStops.Add(new GradientStop(Theme.C(0xFB, 0xFF, 0xFF, 0xFF), 0));
+            bg.GradientStops.Add(new GradientStop(Theme.C(0xEC, 0xFF, 0xFF, 0xFF), 1));
             shell.Background = bg;
             var shadow = new System.Windows.Media.Effects.DropShadowEffect();
-            shadow.Color = Color.FromRgb(0x1F, 0x33, 0x52);
+            shadow.Color = Theme.C(0x1F, 0x33, 0x52);
             shadow.BlurRadius = 40; shadow.ShadowDepth = 12; shadow.Direction = 270; shadow.Opacity = 0.30;
             shell.Effect = shadow;
             shell.Child = panel;
@@ -697,10 +714,10 @@ namespace ZhubHub
             Action paintSeg = delegate
             {
                 if (segProc == null || segFile == null) return;
-                segProc.Background = fileMode ? Brushes.Transparent : new SolidColorBrush(CAccent);
-                segFile.Background = fileMode ? new SolidColorBrush(CAccent) : Brushes.Transparent;
-                if (segProcText != null) segProcText.Foreground = fileMode ? new SolidColorBrush(CFg) : Brushes.White;
-                if (segFileText != null) segFileText.Foreground = fileMode ? Brushes.White : new SolidColorBrush(CFg);
+                segProc.Background = fileMode ? Brushes.Transparent : Theme.Brush(CAccent);
+                segFile.Background = fileMode ? Theme.Brush(CAccent) : Brushes.Transparent;
+                if (segProcText != null) segProcText.Foreground = fileMode ? Theme.Brush(CFg) : Brushes.White;
+                if (segFileText != null) segFileText.Foreground = fileMode ? Brushes.White : Theme.Brush(CFg);
                 if (procArea != null) procArea.Visibility = fileMode ? Visibility.Collapsed : Visibility.Visible;
                 if (fileArea != null) fileArea.Visibility = fileMode ? Visibility.Visible : Visibility.Collapsed;
                 if (refresh != null) refresh.Visibility = fileMode ? Visibility.Collapsed : Visibility.Visible;
@@ -713,14 +730,14 @@ namespace ZhubHub
                 {
                     string tag = b.Tag as string;
                     bool on = tag != null && string.Equals(tag, selExe, StringComparison.OrdinalIgnoreCase);
-                    b.Background = new SolidColorBrush(on ? CAccentSoft : Brushes.Transparent.Color);
+                    b.Background = Theme.Brush(on ? CAccentSoft : Brushes.Transparent.Color);
                 }
                 foreach (var ck in curveChips)
                 {
                     bool on = ck.Value == selCurve;
-                    ck.Key.Background = new SolidColorBrush(on ? CAccent : CChip);
+                    ck.Key.Background = Theme.Brush(on ? CAccent : CChip);
                     var tb = ck.Key.Child as TextBlock;
-                    if (tb != null) tb.Foreground = on ? Brushes.White : new SolidColorBrush(CFg);
+                    if (tb != null) tb.Foreground = on ? Brushes.White : Theme.Brush(CFg);
                 }
             };
 
@@ -769,7 +786,7 @@ namespace ZhubHub
                     var iconHost = new Border();
                     iconHost.Width = 30; iconHost.Height = 30;
                     iconHost.CornerRadius = new CornerRadius(8);
-                    iconHost.Background = Brushes.White;
+                    iconHost.Background = Theme.CardBrush;
                     iconHost.VerticalAlignment = VerticalAlignment.Center;
                     ImageSource ic = ExeIcon(path);
                     if (ic != null)
@@ -786,7 +803,7 @@ namespace ZhubHub
                         gl.Text = "\uE7FC";
                         gl.FontFamily = new FontFamily("Segoe MDL2 Assets");
                         gl.FontSize = 13;
-                        gl.Foreground = new SolidColorBrush(CMuted);
+                        gl.Foreground = Theme.Brush(CMuted);
                         gl.HorizontalAlignment = HorizontalAlignment.Center;
                         gl.VerticalAlignment = VerticalAlignment.Center;
                         iconHost.Child = gl;
@@ -798,12 +815,12 @@ namespace ZhubHub
                     sp.VerticalAlignment = VerticalAlignment.Center;
                     var t1 = new TextBlock();
                     t1.Text = desc; t1.FontSize = 12.5;
-                    t1.Foreground = new SolidColorBrush(CFg);
+                    t1.Foreground = Theme.Brush(CFg);
                     t1.TextTrimming = TextTrimming.CharacterEllipsis;
                     sp.Children.Add(t1);
                     var t2 = new TextBlock();
                     t2.Text = exe; t2.FontSize = 10;
-                    t2.Foreground = new SolidColorBrush(CFaint);
+                    t2.Foreground = Theme.Brush(CFaint);
                     sp.Children.Add(t2);
                     Grid.SetColumn(sp, 1);
                     g.Children.Add(sp);
@@ -834,11 +851,11 @@ namespace ZhubHub
                 chip.Padding = new Thickness(12, 6, 12, 6);
                 chip.Margin = new Thickness(0, 0, 8, 8);
                 chip.Cursor = Cursors.Hand;
-                chip.Background = new SolidColorBrush(CChip);
+                chip.Background = Theme.Brush(CChip);
                 var t = new TextBlock();
                 t.Text = name;
                 t.FontSize = 11.5;
-                t.Foreground = new SolidColorBrush(CFg);
+                t.Foreground = Theme.Brush(CFg);
                 chip.Child = t;
                 chip.MouseLeftButtonUp += delegate { selCurve = name; paintSel(); };
                 curveChips.Add(new KeyValuePair<Border, string>(chip, name));
@@ -895,6 +912,7 @@ namespace ZhubHub
             {
                 if (_toast != null) { try { _toast.Close(); } catch { } _toast = null; }
                 var t = new Window();
+                Theme.Track(t);
                 t.WindowStyle = WindowStyle.None;
                 t.AllowsTransparency = true;
                 t.Background = Brushes.Transparent;
@@ -909,10 +927,10 @@ namespace ZhubHub
                 b.CornerRadius = new CornerRadius(13);
                 b.Padding = new Thickness(16, 11, 18, 11);
                 b.BorderThickness = new Thickness(1);
-                b.BorderBrush = new SolidColorBrush(CLine);
-                b.Background = new SolidColorBrush(Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF));
+                b.BorderBrush = Theme.Brush(CLine);
+                b.Background = Theme.Brush(Theme.C(0xF2, 0xFF, 0xFF, 0xFF));
                 var sh = new System.Windows.Media.Effects.DropShadowEffect();
-                sh.Color = Color.FromRgb(0x1F, 0x33, 0x52);
+                sh.Color = Theme.C(0x1F, 0x33, 0x52);
                 sh.BlurRadius = 24; sh.ShadowDepth = 6; sh.Direction = 270; sh.Opacity = 0.22;
                 b.Effect = sh;
                 var sp = new StackPanel();
@@ -920,13 +938,13 @@ namespace ZhubHub
                 var dot = new Border();
                 dot.Width = 8; dot.Height = 8;
                 dot.CornerRadius = new CornerRadius(4);
-                dot.Background = new SolidColorBrush(CAccent);
+                dot.Background = Theme.Brush(CAccent);
                 dot.VerticalAlignment = VerticalAlignment.Center;
                 sp.Children.Add(dot);
                 var tb = new TextBlock();
                 tb.Text = text;
                 tb.FontSize = 12;
-                tb.Foreground = new SolidColorBrush(CFg);
+                tb.Foreground = Theme.Brush(CFg);
                 tb.Margin = new Thickness(10, 0, 0, 0);
                 tb.VerticalAlignment = VerticalAlignment.Center;
                 sp.Children.Add(tb);
@@ -990,6 +1008,7 @@ namespace ZhubHub
             _gameDebug = false;
             _dbgClock = DateTime.MinValue;
             ResetGameSession();
+            SyncGameWatch();
         }
 
         // 真实前台端到端自检用：不走模拟时钟，让 2 秒轮询自己跑

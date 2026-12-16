@@ -191,8 +191,8 @@ namespace ZhubHub
                     var card = new Border();
                     card.Width = 340;
                     card.CornerRadius = new CornerRadius(14);
-                    card.Background = new SolidColorBrush(Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF));
-                    card.BorderBrush = new SolidColorBrush(CLine);
+                    card.Background = Theme.Brush(Theme.C(0xF2, 0xFF, 0xFF, 0xFF));
+                    card.BorderBrush = Theme.Brush(CLine);
                     card.BorderThickness = new Thickness(1);
                     card.Padding = new Thickness(16, 14, 16, 14);
                     card.Margin = new Thickness(0, 0, 12, 12);
@@ -203,14 +203,14 @@ namespace ZhubHub
                     t1.Text = p.Name;
                     t1.FontSize = 14;
                     t1.FontWeight = FontWeights.SemiBold;
-                    t1.Foreground = new SolidColorBrush(CFg);
+                    t1.Foreground = Theme.Brush(CFg);
                     t1.TextTrimming = TextTrimming.CharacterEllipsis;
                     sp.Children.Add(t1);
 
                     var t2 = new TextBlock();
                     t2.Text = "by " + (p.Author.Length > 0 ? p.Author : "匿名") + (p.Tags.Length > 0 ? " · " + string.Join(" / ", p.Tags) : "");
                     t2.FontSize = 10.5;
-                    t2.Foreground = new SolidColorBrush(CFaint);
+                    t2.Foreground = Theme.Brush(CFaint);
                     t2.Margin = new Thickness(0, 3, 0, 0);
                     t2.TextTrimming = TextTrimming.CharacterEllipsis;
                     sp.Children.Add(t2);
@@ -218,7 +218,7 @@ namespace ZhubHub
                     var t3 = new TextBlock();
                     t3.Text = p.Desc.Length > 0 ? p.Desc : "作者没有留下简介";
                     t3.FontSize = 11;
-                    t3.Foreground = new SolidColorBrush(CMuted);
+                    t3.Foreground = Theme.Brush(CMuted);
                     t3.Margin = new Thickness(0, 6, 0, 0);
                     t3.TextTrimming = TextTrimming.CharacterEllipsis;
                     sp.Children.Add(t3);
@@ -238,11 +238,11 @@ namespace ZhubHub
                     bAdd.CornerRadius = new CornerRadius(9);
                     bAdd.Padding = new Thickness(12, 6, 12, 6);
                     bAdd.Cursor = added ? Cursors.Arrow : Cursors.Hand;
-                    bAdd.Background = new SolidColorBrush(added ? CChip : CAccent);
+                    bAdd.Background = Theme.Brush(added ? CChip : CAccent);
                     var bAddText = new TextBlock();
                     bAddText.Text = added ? "已添加 ✓" : "添加到我的曲线";
                     bAddText.FontSize = 11;
-                    bAddText.Foreground = added ? new SolidColorBrush(CFaint) : Brushes.White;
+                    bAddText.Foreground = added ? Theme.Brush(CFaint) : Brushes.White;
                     bAdd.Child = bAddText;
                     if (!added) bAdd.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; addPreset(cur, false); };
                     btnRow.Children.Add(bAdd);
@@ -252,12 +252,12 @@ namespace ZhubHub
                     bApply.Margin = new Thickness(8, 0, 0, 0);
                     bApply.Cursor = Cursors.Hand;
                     bApply.Background = Brushes.Transparent;
-                    bApply.BorderBrush = new SolidColorBrush(CAccent);
+                    bApply.BorderBrush = Theme.Brush(CAccent);
                     bApply.BorderThickness = new Thickness(1);
                     var bApplyText = new TextBlock();
                     bApplyText.Text = "直接应用";
                     bApplyText.FontSize = 11;
-                    bApplyText.Foreground = new SolidColorBrush(CAccent);
+                    bApplyText.Foreground = Theme.Brush(CAccent);
                     bApply.Child = bApplyText;
                     bApply.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; addPreset(cur, true); };
                     btnRow.Children.Add(bApply);
@@ -291,11 +291,11 @@ namespace ZhubHub
                     chip.Padding = new Thickness(13, 5, 13, 5);
                     chip.Margin = new Thickness(0, 0, 8, 6);
                     chip.Cursor = Cursors.Hand;
-                    chip.Background = new SolidColorBrush(on ? CAccent : CChip);
+                    chip.Background = Theme.Brush(on ? CAccent : CChip);
                     var ct = new TextBlock();
                     ct.Text = tag;
                     ct.FontSize = 11.5;
-                    ct.Foreground = on ? Brushes.White : new SolidColorBrush(CFg);
+                    ct.Foreground = on ? Brushes.White : Theme.Brush(CFg);
                     chip.Child = ct;
                     chip.MouseLeftButtonUp += delegate { _plazaTag = tag; rebuildTags(); rebuildCards(); };
                     tagsHost.Children.Add(chip);
@@ -311,10 +311,10 @@ namespace ZhubHub
             Action paintSort = delegate
             {
                 if (sortNew == null || sortName == null) return;
-                sortNew.Background = _plazaSortNew ? new SolidColorBrush(CAccent) : Brushes.Transparent;
-                sortName.Background = _plazaSortNew ? Brushes.Transparent : new SolidColorBrush(CAccent);
-                if (sortNewText != null) sortNewText.Foreground = _plazaSortNew ? Brushes.White : new SolidColorBrush(CFg);
-                if (sortNameText != null) sortNameText.Foreground = _plazaSortNew ? new SolidColorBrush(CFg) : Brushes.White;
+                sortNew.Background = _plazaSortNew ? Theme.Brush(CAccent) : Brushes.Transparent;
+                sortName.Background = _plazaSortNew ? Brushes.Transparent : Theme.Brush(CAccent);
+                if (sortNewText != null) sortNewText.Foreground = _plazaSortNew ? Brushes.White : Theme.Brush(CFg);
+                if (sortNameText != null) sortNameText.Foreground = _plazaSortNew ? Theme.Brush(CFg) : Brushes.White;
             };
             if (sortNew != null) sortNew.MouseLeftButtonUp += delegate { _plazaSortNew = true; paintSort(); rebuildCards(); };
             if (sortName != null) sortName.MouseLeftButtonUp += delegate { _plazaSortNew = false; paintSort(); rebuildCards(); };

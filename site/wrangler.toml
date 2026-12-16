@@ -1,5 +1,14 @@
 name = "zhubhub-site"
+main = "worker.js"
 compatibility_date = "2025-09-01"
 
-# 只放 Pages 项目名与兼容日期；
-# 不要写 pages_build_output_dir，否则 wrangler 会把 functions/ 当静态资源一起上传。
+# zqhub.eu.cc 通过 Workers Route 绑定到本 Worker（沿用该域名已有的代理 DNS 记录）
+routes = [
+  { pattern = "zqhub.eu.cc/*", zone_name = "zqhub.eu.cc" }
+]
+
+# 静态页面 + 资源（_headers 同样生效）；/api/* 先交给 Worker 处理
+[assets]
+directory = "."
+binding = "ASSETS"
+run_worker_first = ["/api/*"]

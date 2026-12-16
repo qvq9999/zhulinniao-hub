@@ -1,0 +1,9 @@
+# 源码与配置不进静态资源
+functions
+worker.js
+wrangler.toml
+README-部署.md
+.assetsignore
+.dev.vars
+.wrangler
+.gitignore

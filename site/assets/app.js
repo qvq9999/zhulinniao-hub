@@ -25,7 +25,10 @@
 
   // 轻量 Markdown：## → h2，### → h3，- → 列表，其余 → 段落
   function md(src) {
-    const lines = String(src || '').replace(/\r\n/g, '\n').split('\n');
+    const lines = String(src || '')
+      .replace(/\r\n/g, '\n')
+      .replace(/^\s*#{1,3}[^\n]*?v?\d+(?:\.\d+)+[ \t]*(?=\n|$)/i, '')
+      .split('\n');
     const out = [];
     let inList = false;
     const closeList = () => { if (inList) { out.push('</ul>'); inList = false; } };
@@ -70,7 +73,7 @@
   function cleanNotesHtml(html) {
     return String(html || '')
       .trim()
-      .replace(/^\s*<h([1-3])[^>]*>\s*v?[\d.]+\s*<\/h\1>/i, '')
+      .replace(/^\s*<h([1-3])[^>]*>[^<]*?v?[\d.]+[ \t]*<\/h\1>/i, '')
       .replace(/<script[\s\S]*?<\/script>/gi, '')
       .replace(/<style[\s\S]*?<\/style>/gi, '')
       .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
@@ -188,4 +191,33 @@
 
   const y = $('year');
   if (y) y.textContent = new Date().getFullYear();
+})();
+
+/* 首屏动效：频谱柱 + 截图随鼠标轻微视差倾斜（尊重系统「减少动态」设置） */
+(() => {
+  const bars = document.getElementById('bars');
+  if (bars) {
+    const H = [38, 62, 50, 78, 44, 70, 88, 54, 66, 40, 74, 58, 82, 48, 64, 92, 56, 72, 46, 68, 84, 52, 60, 76, 42, 86, 50, 62, 94, 58, 70, 48, 66, 80, 54, 72, 60, 46, 74, 88];
+    H.forEach((h, i) => {
+      const s = document.createElement('span');
+      s.style.height = h + '%';
+      s.style.setProperty('--d', (1.1 + ((i * 37) % 90) / 100) + 's');
+      s.style.setProperty('--dl', (-((i * 53) % 120) / 100) + 's');
+      bars.appendChild(s);
+    });
+  }
+  const stage = document.getElementById('stage');
+  const screen = document.getElementById('screen');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (stage && screen && !reduce) {
+    stage.addEventListener('pointermove', (e) => {
+      const r = stage.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5;
+      const y2 = (e.clientY - r.top) / r.height - 0.5;
+      screen.style.transform = `perspective(1500px) rotateY(${-15 + x * 6}deg) rotateX(${4 - y2 * 5}deg) rotateZ(1.1deg)`;
+    });
+    stage.addEventListener('pointerleave', () => {
+      screen.style.transform = 'perspective(1500px) rotateY(-15deg) rotateX(4deg) rotateZ(1.1deg)';
+    });
+  }
 })();

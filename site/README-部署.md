@@ -13,7 +13,7 @@ site/
 │  └─ shots/*.png            # 界面截图
 ├─ functions/
 │  └─ api/
-│     ├─ release.js          # GET /api/release  读 Gitee 最新 Release
+│     ├─ release.js          # GET /api/release  读最新 Release
 │     └─ download.js         # GET /api/download 302 到最新安装包
 ├─ _headers                  # 静态资源与安全响应头
 └─ wrangler.toml
@@ -23,8 +23,8 @@ site/
 
 一共三层，任何一层单独失效都不会让页面显示旧版本：
 
-1. **前端不写死版本**：`app.js` 打开页面就请求 `/api/release`，拿到什么渲染什么；成功结果会存一份到 `localStorage`，下次打开先用旧值秒开再后台更新。
-2. **`/api/release` 多源 + 缓存**：并行请求 GitHub `releases.atom`（无认证、约 1–2 秒）、GitHub API、Gitee API，谁先成功用谁（两侧发布内容一致；更新日志用 atom 的 HTML，安装包大小用 GitHub HEAD 取，下载直链仍指向 Gitee）。结果长期存在边缘缓存里，10 分钟内直接返回；超过 10 分钟先返回旧值、后台异步刷新，用户不会等上游慢请求。所以发版后最多 10 分钟页面自动变新，无需任何手动操作。
+1. **前端不写死版本**：`app.js` 打开页面就请求 `/api/release`，拿到什么渲染什么；不做本地旧值占位，保证显示的就是最新版本。之后每 60 秒轮询一次，标签页切回前台也立即查。
+2. **`/api/release` 多源 + 缓存**：并行请求 GitHub `releases.atom`（无认证、约 1–2 秒）、GitHub API、Gitee API，谁先成功用谁（两侧发布内容一致；更新日志用 atom 的 HTML，安装包大小用 GitHub HEAD 取，下载直链仍指向 Gitee）。结果存在边缘缓存里：60 秒内直接返回；超过 60 秒就同步拉最新的再返回（不返回旧值，上游全挂时才用旧缓存兜底）。所以发版后最多约 1 分钟页面自动变新，无需任何手动操作。
 3. **可选秒级刷新**：Gitee 仓库加一个 WebHook 打 `/api/release?force=1&key=...`，发版立刻刷新缓存（见下文）。
 
 顺带两个好处：
@@ -82,7 +82,7 @@ Gitee 仓库 → 管理 → WebHooks → 添加：
 - 勾选 **Tag push**（或 Release 相关事件）
 - 先在 Pages 里加一个 Secret：`PURGE_KEY`，值随便一串随机字符
 
-这样打 tag 的一瞬间缓存就被清掉，页面刷新即是新版本；不配也只是慢 5 分钟，不影响正确性。
+这样打 tag 的一瞬间缓存就被清掉，页面刷新即是新版本；不配也只是慢约 1 分钟，不影响正确性。
 
 ## 本地调试
 
